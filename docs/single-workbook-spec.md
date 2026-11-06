@@ -138,7 +138,7 @@ This is a three-way merge keyed by Row ID, not a CRDT. A plan has rules (an end 
 
 - Write with `createWritable()` on the workbook's handle. It writes a temporary file and swaps it in, so a crash mid-save can't leave a half-written workbook.
 - While Excel desktop has the workbook open, Lanetrace can still read it (Edge read Excel's saved version while Excel held it open), but can't write it or swap a new copy in until Excel closes it (tested, see 14). Expect this to be the normal case, not an edge case: people keep the workbook open in Excel.
-- If the write fails because Excel or OneDrive holds the file, keep the bytes (as `PENDING_CACHE` does today), show the waiting state, and retry on the next change, on focus, and every 10 seconds.
+- If the write fails because Excel or OneDrive holds the file, keep the bytes (as `PENDING_CACHE` does today), show the waiting state, and retry on the next change, on focus, and every 10 seconds. In Edge 156 a write while Excel holds the file fails with `InvalidStateError`, not `NoModificationAllowedError` (tested, see 14). Treat any `DOMException` from `createWritable`, `write` or `close` as "file busy, retry", except `NotAllowedError`, which means the edit permission is gone (8).
 - Before overwriting, compare `lastModified` to the base. If the file changed since the last read, merge first (6.2), then write.
 
 ## 7. Writing the workbook without breaking it
@@ -169,7 +169,8 @@ Without file write access, Save downloads the patched workbook under the same na
 ## 8. Permissions and the browser
 
 - File access needs a user gesture, so Open or Drop starts it. Drag and drop uses `DataTransferItem.getAsFileSystemHandle()`.
-- A picked or dropped file starts with **read** access only (`queryPermission({mode:'readwrite'})` returns `prompt`). The first save must call `requestPermission({mode:'readwrite'})` from a click, which shows Edge's "Allow this site to edit?" prompt. Put that on the first Save click, or on an "Allow saving to this file" button, never on an automatic save.
+- A picked or dropped file starts with **read** access only (`queryPermission({mode:'readwrite'})` returns `prompt`). The first save must call `requestPermission({mode:'readwrite'})` from a click, which shows Edge's prompt. On a `file://` page in Edge 156 it reads "Save changes to working-copy.xlsx?" and "file:/// will be able to edit working-copy.xlsx", with a "Save changes" button. Since Edge words it as saving, Lanetrace's own button should say "Save to this workbook" rather than talk about permissions. Put that on the first Save click, never on an automatic save.
+- After a page reload, reopening the same file through the picker came back `granted` with no second prompt, in the same browser profile (tested, see 14). Lanetrace should still check `queryPermission` before every save and fall back to asking on the next click.
 - Every API this needs exists in Edge 156 on both `http://localhost` and a `file://` page: `showOpenFilePicker`, `getAsFileSystemHandle`, `createWritable`, `queryPermission` and `FileSystemObserver` (tested, see 14).
 - Managed browsers can block it by policy: [DefaultFileSystemWriteGuardSetting](https://learn.microsoft.com/deployedge/microsoft-edge-policies/defaultfilesystemwriteguardsetting) set to 2 blocks write access for every site, [FileSystemWriteBlockedForUrls](https://learn.microsoft.com/deployedge/microsoft-edge-policies/filesystemwriteblockedforurls) blocks it for listed sites, and the matching read policies (`DefaultFileSystemReadGuardSetting`, `FileSystemReadBlockedForUrls`) block opening. Lanetrace detects a blocked or denied request and falls back to 7.3. Windows Controlled Folder Access can also block writes to protected folders such as Documents ([Microsoft Q&A](https://learn.microsoft.com/answers/a/12307253)); the error message should say so.
 - Inside a sandboxed frame (the case `sandboxBlocked()` already handles, such as a SharePoint or Teams viewer), file access isn't available. Opening works read-only and Save is hidden, as downloads are today.
@@ -204,16 +205,16 @@ Automated (Playwright, like the existing scripts):
 Manual, on the dev tenant or a personal machine only:
 
 9. Excel desktop on Windows: open, edit, save; Lanetrace reloads. Excel keeps the veryHidden sheet.
-10. Excel for the web and Excel on Mac: the veryHidden sheet survives a save.
+10. Excel for the web and Excel on Mac: the veryHidden sheet survives a save. Excel for the web passed on 2026-11-06 (14); Mac is still to do.
 11. A workbook in a OneDrive-synced folder: Lanetrace sees OneDrive's updates and waits through OneDrive's lock.
-12. Edge's edit-permission prompt: grant it once, save, then confirm a save made while Excel has the file open waits and lands after Excel closes. This needs a person to click the prompt; automation can't grant it.
+12. Edge's edit-permission prompt: grant it once, save, then confirm a save made while Excel has the file open waits and lands after Excel closes. The prompt needs a real click, from a person or from Windows UI Automation; page scripts and Playwright can't grant it. Passed on 2026-11-06 (14).
 
 ## 12. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Patching XML corrupts a workbook Excel then repairs | Test 2 on a corpus of real-world workbooks; write only well-formed parts; keep a copy of the last good bytes in memory and offer "Undo last save" |
-| Excel for the web drops veryHidden sheets | Test 10; if it does, fall back to a custom XML part (`customXml/item1.xml`). Excel desktop kept one in testing and added its own `itemProps1.xml` beside it |
+| Excel for the web drops veryHidden sheets | Tested 2026-11-06 (test 10a): it kept the sheet very hidden and kept the custom XML part, so the fallback isn't needed there. Excel on Mac is still untested; keep writing the custom XML part (`customXml/item1.xml`) as the backup |
 | The file watcher stops after Excel's save swaps the file | Re-observe on `disappeared` or `errored` (6.1), and keep the focus and interval check as a backstop |
 | The edit-permission prompt surprises people | Ask on a click with plain wording; remember the grant per file, as the sync folder does |
 | OneDrive conflicts create "Intake-Approach-PC-NAME.xlsx" copies | Detect a sibling with that pattern when the folder is visible and warn |
@@ -242,7 +243,32 @@ Run on 2026-11-05 on Windows 11 with Excel desktop 16.0 and Edge 156, using a co
 | Does `FileSystemObserver` see Excel's saves? | **Yes, as `disappeared`**, and then the watch stops. Re-observing after each one caught a second save too |
 | Is a dropped file writable right away? | **No.** It starts with read access; writing needs the edit prompt (8) |
 
-Not tested here: Excel for the web, Excel on Mac, a OneDrive-synced folder, the edit-permission prompt itself (needs a person to click), and a browser write while Excel holds the file. Those are manual tests 10 to 12.
+Run on 2026-11-06 (manual test 12, same PC, Edge 156.0.4314.58, Excel desktop 16.0). The test page was a `file://` copy of `file-sync-test.html`. The edit prompt was clicked through Windows UI Automation, as a person would click it. Excel ran as its own instance and only the test workbook was closed.
+
+| Question | Result |
+|---|---|
+| What does Edge's edit prompt say? | "Save changes to working-copy.xlsx?", "file:/// will be able to edit working-copy.xlsx", button "Save changes" (8) |
+| Does the grant take effect right away? | **Yes.** `prompt` before, `granted` after, and the first save worked on attempt 1 |
+| Does the watcher see an Excel save while Excel keeps the file open? | **Yes**, within about 1 second, as `disappeared`. The two `modified` records just before it came from the page's own save a moment earlier, so this matches the 2026-11-05 result |
+| Can the browser write while Excel holds the file? | **No.** Two attempts 5 seconds apart failed with `InvalidStateError` (6.3) |
+| Does the waiting save land after Excel closes? | **Yes**, on the next retry, about 5 seconds after the close |
+| Is the grant still there after a reload? | **Yes.** Reopening the same file after F5 came back `granted` with no prompt (8) |
+| Does the workbook survive all of that? | **Yes.** The checker passed 8 of 8: veryHidden sheet, marker, settings JSON with the test token, custom XML part, the `Budget` formula, and Excel's own edit |
+
+The test page clears its log on reload, so the saved log only covers the part after the reload. The earlier lines were rebuilt from the test driver's own capture, which records the error name but not the error message.
+
+Run on 2026-11-06 (manual test 10a): Excel for the web on the 3nf7cm dev tenant's OneDrive, in a Chromium browser. The workbook was uploaded unchanged (same SHA-256), edited in two places, saved by Excel for the web, and downloaded.
+
+| Question | Result |
+|---|---|
+| Does Excel for the web open the patched workbook? | **Yes**, straight into editing, with no repair prompt |
+| Can a user see or unhide the `Lanetrace` sheet there? | **No.** Unhide is greyed out because it lists no hidden sheets |
+| Does it keep the veryHidden sheet and the settings when it saves? | **Yes.** Still `state="veryHidden"`, settings JSON unchanged, test token present |
+| Does it keep the custom XML part? | **Yes**, and like Excel desktop it adds `itemProps1.xml` and a relationship file beside it |
+| Do the user's formula and edits survive? | **Yes.** The checker passed 8 of 8, including the `Budget` formula and the `WEB-EDIT` edit |
+| What else does it change? | It renames the sheet part (`sheet4.xml`), moves strings to `sharedStrings.xml`, and adds `calcChain.xml`, as Excel desktop does. A date typed as `2026-12-04` is stored as a date serial (46360), not text, so reads must accept both |
+
+Still not tested: a OneDrive-synced folder (test 11), because this PC has no OneDrive sync client signed in. Excel on Mac (test 10b) needs a Mac.
 
 ## 15. Open questions
 
