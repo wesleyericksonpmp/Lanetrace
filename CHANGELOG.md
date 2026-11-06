@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.17.4] - 2026-11-06
+
+From the first test at work (Edge, OneDrive and a SharePoint site, 2026-11-06).
+
+### Fixed
+- Milestone Row no longer leaves blank rows in the strip above the timescale. Setting an item to Row 6 drew rows 1 to 5 even when they were empty, which pushed the chart down by five rows. Empty rows are now skipped, so the item sits one row above the highest row in use. Items keep their order: a higher row number still sits higher.
+
+### Added
+- When Lanetrace is opened as a file from one folder but linked to another sync folder, a bar says so: "This page is in X, but Lanetrace loads and saves your plan in the linked folder Y." **Link this folder** opens the folder picker, and **Keep Y** hides the bar for that page and folder. Seen at work: a copy of the folder opened the earlier folder's plan and settings, so the new copy's state file never loaded and edits saved to the old folder. The browser doesn't give a linked folder's full path, so the check compares folder names.
+
+### Changed
+- SharePoint and OneDrive web preview (Limited mode): with no plan loaded, the banner now says the chart is Lanetrace's built-in sample, not your plan, and how to open the plan (from File Explorer, or ⋯ → Download). The preview can't read the plan saved next to the HTML, and the sample looked like an error or like someone else's plan.
+
 ## [4.17.3] - 2026-11-05
 
 ### Fixed

@@ -633,7 +633,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 @media print {
   header .controls, #settings-panel, #sp-backdrop, #tt, #modal-back, #palette-back,
   #dropzone, #toast, #help-modal, #status-modal, #tl .tl-ui, .view-tabs, #issues-pop, #choice-back, .empty-layer,
-  #sandbox-banner, #sync-banner, #sync-gate, #plan-offer { display:none !important }
+  #sandbox-banner, #sync-banner, #sync-gate, #plan-offer, #folder-mismatch { display:none !important }
   body { padding-top:0 !important }
   .chart-card.has-empty { min-height:0 }
   html, body { background:#fff !important }
@@ -815,7 +815,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 
 <div id="sandbox-banner" class="sandbox-banner" style="display:none">
   <span class="sandbox-icon">⚠</span>
-  <span class="sandbox-msg"><strong>Limited mode:</strong> SharePoint's preview blocks downloads, printing and saving, so edits made here aren't saved.
+  <span class="sandbox-msg" id="sandbox-msg"><strong>Limited mode:</strong> SharePoint's preview blocks downloads, printing and saving, so edits made here aren't saved.
     To use everything: click <strong>⋯ → Download</strong> in SharePoint, then open the downloaded file.</span>
   <button id="sandbox-dismiss" class="sandbox-close" aria-label="Dismiss">×</button>
 </div>
@@ -830,6 +830,12 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
   <button type="button" class="sp-btn primary" id="sync-banner-reconnect">Reconnect</button>
 </div>
 <div id="sync-gate" hidden></div>
+<div id="folder-mismatch" class="plan-offer" style="display:none" role="status">
+  <span id="folder-mismatch-msg"></span>
+  <button type="button" class="sp-btn primary" id="folder-mismatch-link">Link this folder</button>
+  <button type="button" class="sp-btn" id="folder-mismatch-keep">Keep it</button>
+</div>
+
 <div id="plan-offer" class="plan-offer" style="display:none" role="status">
   <span id="plan-offer-msg"></span>
   <button type="button" class="sp-btn primary" id="plan-offer-load">Load plan from this folder</button>
@@ -2313,7 +2319,7 @@ const LAYOUT = {
 };
 
 // ── settings (persisted) ─────────────────────────────────────────────────
-const PREVIEW_VERSION = 'v4.17.3';
+const PREVIEW_VERSION = 'v4.17.4';
 const SETTINGS_DEFAULTS = {
   theme: 'auto',
   themePack: 'corporate-blue',
@@ -3232,8 +3238,12 @@ function planMilestoneStrip(items, dateToX, svgW) {
     if (!p.hideLabel) claim(tier, p.l, p.rt); else claim(tier, p.cx, p.cx);
     p.tier = tier;
   });
-  const ends = tiers;
-  return { h: ends.length * tierH + 6, placed, tierH };
+  // v4.17.4: drop rows nobody uses, so Milestone Row 6 with rows 1 to 5 empty sits right above the
+  // timescale instead of leaving five blank rows. Pinned items keep their order relative to each other.
+  const used = tiers.map((iv, i) => iv.length ? i : -1).filter(i => i >= 0);
+  const remap = new Map(used.map((ti, i) => [ti, i]));
+  placed.forEach(p => { p.tier = remap.get(p.tier); });
+  return { h: used.length * tierH + 6, placed, tierH };
 }
 function renderMilestoneStrip(strip, yS) {
   if (!strip.placed.length) return '';
@@ -4119,6 +4129,7 @@ function syncSettingsUi() {
   if (src) src.textContent = LOADED_FILE_NAME
     ? `${LOADED_FILE_NAME} (${DATA_ROWS.length} rows)`
     : `Built-in sample (${DATA_ROWS.length} rows)`;
+  if (SANDBOXED) updateSandboxMsg();
 }
 
 // build the theme swatches from THEME_PACKS (name plus the first four swimlane colors)
@@ -6185,6 +6196,16 @@ function exportBaseName() {
 let SANDBOXED = false;
 const SANDBOX_BLOCKED = ['sp-download-template', 'sp-export-svg', 'sp-export-pdf', 'sp-export-pptx', 'sp-export-png',
   'sp-export-copy', 'sp-export-xlsx', 'sp-export-csv', 'grid-export-xlsx', 'st-copy-image'];
+// v4.17.4: the preview can't read the plan saved next to the HTML, so with nothing loaded it shows the
+// built-in sample. Say that plainly, so the sample isn't taken for the plan or for an error.
+function updateSandboxMsg() {
+  const el = document.getElementById('sandbox-msg');
+  if (!el || !SANDBOXED) return;
+  el.innerHTML = LOADED_FILE_NAME
+    ? "<strong>Limited mode:</strong> SharePoint's preview blocks downloads, printing and saving, so edits made here aren't saved. To use everything: click <strong>⋯ → Download</strong> in SharePoint, then open the downloaded file."
+    : "<strong>Limited mode: this is Lanetrace's built-in sample, not your plan.</strong> SharePoint's preview can't open the plan saved next to this file. To see your plan, open the file from File Explorer (your synced OneDrive or SharePoint folder), or click <strong>⋯ → Download</strong> in SharePoint and open the downloaded file.";
+  layoutNoticeBars();
+}
 function sandboxBlocked() {
   if (!SANDBOXED) return false;
   toast('Blocked in the SharePoint preview. Click ⋯ → Download in SharePoint, then open the downloaded file.', 'err', 9000);
@@ -6501,7 +6522,7 @@ async function fsDisconnect() {
 const SYNC_GATE_ROOTS = ['header', 'main', '#settings-panel', '#more-menu', '#sp-backdrop'];
 function layoutNoticeBars() {
   let y = 0;
-  ['sandbox-banner', 'sync-banner', 'plan-offer'].forEach(id => {
+  ['sandbox-banner', 'sync-banner', 'folder-mismatch', 'plan-offer'].forEach(id => {
     const el = document.getElementById(id);
     if (!el || el.style.display === 'none') return;
     el.style.top = y + 'px';
@@ -6551,7 +6572,43 @@ function renderSyncBanner() {
   }
   if (LOADED_FILE_NAME) PLAN_OFFER = null;
   renderPlanOffer();
+  renderFolderMismatch();
 }
+
+// v4.17.4: opened as a file from one folder while linked to another (often a copy made for a test or
+// for someone else), Lanetrace loads and saves the linked folder, not the files next to this page.
+// Say so. The browser never gives a linked folder's full path, so this compares folder names.
+function pageFolderName() {
+  if (location.protocol !== 'file:') return '';
+  const parts = decodeURIComponent(location.pathname).split('/').filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : '';
+}
+function folderMismatchKey() {
+  return 'lanetrace-folder-ok:' + decodeURIComponent(location.pathname) + '|' + (SYNC_STATUS.dirName || '');
+}
+function renderFolderMismatch() {
+  const el = document.getElementById('folder-mismatch');
+  if (!el) return;
+  const here = pageFolderName();
+  const linked = SYNC_STATUS.linked ? (SYNC_STATUS.dirName || '') : '';
+  let kept = false;
+  try { kept = localStorage.getItem(folderMismatchKey()) === '1'; } catch (_) { /* storage blocked: ask each visit */ }
+  const gate = document.getElementById('sync-gate');
+  const show = !!(here && linked && here.toLowerCase() !== linked.toLowerCase() && !kept && !(gate && !gate.hidden));
+  el.style.display = show ? 'flex' : 'none';
+  if (show) {
+    document.getElementById('folder-mismatch-msg').textContent =
+      `This page is in "${here}", but Lanetrace loads and saves your plan in the linked folder "${linked}". To work on the files next to this page, link this folder.`;
+    document.getElementById('folder-mismatch-keep').textContent = `Keep "${linked}"`;
+  }
+  layoutNoticeBars();
+}
+document.getElementById('folder-mismatch-link').addEventListener('click', () => fsPickFolder());
+document.getElementById('folder-mismatch-keep').addEventListener('click', () => {
+  try { localStorage.setItem(folderMismatchKey(), '1'); } catch (_) { /* storage blocked: the bar returns next visit */ }
+  document.getElementById('folder-mismatch').style.display = 'none';
+  layoutNoticeBars();
+});
 
 // A blank template download is not a plan. Excel's lock file (~$name.xlsx) is not one either.
 function pickPlanFile(names) {
@@ -9388,6 +9445,7 @@ function renderMarkdown(text) {
 
     if (sandboxed) {
       SANDBOXED = true;
+      updateSandboxMsg();
       const banner = document.getElementById('sandbox-banner');
       banner.style.display = 'flex';
       document.body.classList.add('has-sandbox-banner');

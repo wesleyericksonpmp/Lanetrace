@@ -53,6 +53,24 @@ Tested in the 3nf7cm tenant (pmpmaker site, Documents › Lanetrace › lanetrac
 
 **Bug found and fixed (commit `08478ac`):** pressing Enter in a Data view cell threw `NotFoundError: Failed to execute 'remove' on 'Element'`, which SharePoint showed as "Some content didn't load. A script didn't run correctly on this page." The same fault made Escape save an edit instead of cancelling it. It happened in every browser; OneUp was just the only place that showed the error.
 
+### Tested at work, 2026-11-06
+
+Wesley's first test outside the 3nf7cm tenant: Microsoft Edge on the work computer, Lanetrace 4.17.3, the Work Request Intake timeline folder (HTML, workbook, state file, PNGs).
+
+| How it was opened | Result |
+|---|---|
+| File Explorer, synced OneDrive folder (`file:///...`) | **Works.** Plan, settings, holiday bands and layout loaded. An edit (Milestone Row 6) kept after closing and reopening the browser. Compact density and Fit window fit cleanly |
+| File Explorer, synced SharePoint site library (ERICKSWB, opened through its OneDrive sync folder) | **Works**, the same as OneDrive |
+| OneDrive on the web (`-my.sharepoint.com`), click the HTML | Limited mode: the OneUp sandbox shows the built-in sample in dark theme, not the plan. Read as an error |
+| SharePoint site library on the web, click the HTML or open its URL | Same as OneDrive on the web |
+
+Findings, all fixed in 4.17.4:
+- **Wrong folder:** the copy opened from File Explorer used the browser's saved link to an earlier folder (`5-Lanetrace-Timeline`), so it showed that folder's settings (subtitle "as of Nov 5") instead of the copy's state file, and edits saved there. 4.17.4 shows a bar when the page's folder and the linked folder have different names.
+- **Blank strip rows:** Milestone Row 6 drew five empty rows above the timescale. 4.17.4 skips empty rows.
+- **Sample taken for an error:** the web preview can't read files next to the HTML. 4.17.4's banner says the chart is the built-in sample and how to open the plan.
+
+Still open: a view-only HTML with the plan built in, so the web preview shows the real timeline (candidate for 4.18).
+
 ### Workaround
 
 For full functionality in SharePoint:
