@@ -69,6 +69,8 @@ Findings, all fixed in 4.17.4:
 - **Blank strip rows:** Milestone Row 6 drew five empty rows above the timescale. 4.17.4 skips empty rows.
 - **Sample taken for an error:** the web preview can't read files next to the HTML. 4.17.4's banner says the chart is the built-in sample and how to open the plan.
 
+**Re-tested 2026-11-16 in OneUp (3nf7cm OneDrive, lanetrace.html 4.17.4, SHA-256 starting `9615601a`):** the banner reads "Limited mode: this is Lanetrace's built-in sample, not your plan." with the File Explorer and Download guidance, and the folder-mismatch bar stays hidden (the preview isn't a `file:` page). The test folder was recycled afterwards.
+
 Still open: a view-only HTML with the plan built in, so the web preview shows the real timeline (candidate for 4.18).
 
 ### Workaround
