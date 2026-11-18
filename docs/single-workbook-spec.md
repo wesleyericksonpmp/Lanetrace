@@ -275,3 +275,58 @@ Still not tested: a OneDrive-synced folder (test 11), because this PC has no One
 1. Should saving to the user's own workbook be the default, or should Lanetrace ask "Save edits back to this workbook?" the first time? Proposed: ask once per file.
 2. Should the Data view column layout live in the workbook (shared) or the browser (personal)? Proposed: browser, since it's a viewing preference.
 3. Should the `Lanetrace` sheet keep a short change log (who saved, when) for audit? Proposed: no; Excel's version history covers it.
+
+## 16. Build notes (4.18)
+
+Written 2026-11-18 while building. Each phase lists what changes, the checks it must pass, and the results.
+
+### 16.1 Decisions on the open questions and spec gaps
+
+| Question | Decision | Why |
+|---|---|---|
+| 15.1 Ask before saving back? | The first Save on a file is a click on **Save to this workbook**, and Edge's own prompt ("Save changes to X?") is the one question. No second dialog | Edge already asks in plain words. Two prompts in a row for one save is noise |
+| 15.2 Data view column layout | Browser only. Not written to the `Lanetrace` sheet. `theme` (light, dark, auto) also stays in the browser; the theme pack goes in the workbook | Viewing preferences, per person |
+| 15.3 Change log in the sheet | No | Excel's version history covers it |
+| 5: Row ID column missing | Ask first, then add **Row ID after the last column**, not as column A | Inserting a column at A shifts every cell reference, formula, filter range and defined name in the sheet. Adding at the end changes nothing the user built |
+| 7.1: settings backup part | Find Lanetrace's custom XML part by its namespace (`urn:lanetrace:settings:1`) among `customXml/item*.xml`, never by name | SharePoint libraries put their own `customXml/item1.xml` into workbooks |
+| Undo after a save | Edits are folded into the workbook on save, and the undo history is rebased onto the saved rows, so Ctrl+Z still works after an automatic save. Undoing a save-time Row ID fill is not offered | Autosave every second would otherwise wipe undo |
+| Which files open live | A workbook with a `TimelineExcel` sheet in the template layout. CSV, Planner and Smartsheet exports import as before and can be saved as a new Lanetrace workbook | Spec non-goal: no in-place editing of other formats |
+| Sync folder while a workbook is live | Paused: no reads or writes to `program-timeline.*` while a plan workbook is open. Close plan resumes the folder | Spec 9: Lanetrace stops writing to the folder once the plan is live |
+
+### 16.2 Phase 1 (4.18.0): one file
+
+What changes:
+- Row keys: `id_<Row ID>` when a row has a Row ID; the old Title and Swimlane hash only for rows with none. Saved edits keyed by the old hash move to the Row ID key once, on load.
+- Shared workbook code: the desktop prototype's patch-on-save (`e2e4b22`, `desktop/src/workbook-patch.js`) moves into `lanetrace.html`, matched by Row ID and made idempotent. It also writes the very hidden `Lanetrace` sheet (marker, format 1, version, saved at, settings JSON in 30,000-character chunks, Row ID and row hash fingerprints), the custom XML backup part, and the core properties title. Formula cells are never written; an edit that would change one is refused before it is saved.
+- Row IDs: blank and duplicate Row IDs get the next free integer on save, with a toast naming the duplicates.
+- Reading: a workbook with a `Lanetrace` sheet (or only the custom XML part) applies its settings over the browser's. A higher format version opens read-only.
+- Open plan (picker or drop), the live file handle kept in IndexedDB, Save to this workbook on the first click, automatic saves about 1 second after each change, retry while Excel or OneDrive holds the file (any `DOMException` except `NotAllowedError`), re-read on focus. The header shows the file name and its state.
+- Fallback: without file access, Save downloads the patched workbook under the same name.
+- Migration: a linked folder with `program-timeline.state.json` and `program-timeline.data.xlsx` offers **Save as one workbook**.
+
+Checks (automated, Playwright with headless Chromium, `tests/single-workbook/`):
+1. Round trip the template: open, edit 3 fields, change settings, save; reopen in a fresh profile; rows and plan settings match.
+2. Excel-re-saved copy (shared strings, `calcChain.xml`, a bold filled title cell, a 48-wide column, a formula in Notes, a `Budget` sheet with a formula): every part except the plan sheet, `workbook.xml`, its relationships, content types and core properties is byte for byte the same; the formula stays a formula; Excel opens the result (COM check).
+3. Migration: a folder with a state file (overlay keyed by the old hash) and a data workbook becomes one workbook with the edits in the rows and the settings in the sheet.
+4. Row IDs: blanks filled, duplicates renumbered, toasts shown.
+5. Refused saves: an edit to a formula cell, a higher format version, a write while the file is held (waits, then lands), lost edit permission.
+6. No page errors in any test.
+
+Results, 2026-11-18: **59 of 59 checks passed** (`tests/single-workbook/test_phase1.py`, headless Chromium 148 from Playwright, Excel desktop 16.0 through COM). The workbook handle in the tests lives in the browser's private file system (OPFS), where `getFile`, `createWritable`, `queryPermission` and `FileSystemObserver` behave as they do for a picked file. Edge's permission prompt can't be clicked from a test (spec 14), so lost permission and a held file are simulated by replacing `queryPermission`, `requestPermission` and `createWritable` on the handle.
+
+| Check | Result |
+|---|---|
+| Template round trip | Edits land in the cells; the `Lanetrace` sheet is very hidden with the marker; plan settings saved and personal ones (column widths, theme, edits) not; the custom XML part and the core title written; a reload reopens the workbook from IndexedDB; a fresh profile shows the same title, subtitle, colors, theme pack, density, blackouts and Today |
+| Undo after an automatic save | Ctrl+Z reverts the saved edit and saves the revert |
+| Excel-re-saved copy | Only the plan sheet, `workbook.xml`, its relationships and content types changed; `sharedStrings.xml`, `styles.xml`, `calcChain.xml` and the `Budget` sheet byte for byte; the Notes formula, bold and fill and the 48-wide column kept; a new row got Row ID 9 |
+| Excel desktop opens the result | Yes, no repair. Sheet very hidden (Visible = 2), formulas intact. Excel then saved it again with its own edits, and Lanetrace read its settings back and saved over Excel's version, keeping Excel's `Budget` edit |
+| Formula cell | An edit is refused with "is a formula in Excel"; a row delete that would renumber formula rows is refused and the file stays unchanged |
+| Migration | A 4.17 folder (state file with an edit keyed by the old hash, a deleted row) loads as before, offers Save as one workbook, and becomes one workbook with the edit in its row, the row gone and the settings in the sheet. The folder files stay; later edits save to the workbook only |
+| Row IDs | A repeated ID gets its own key; Depends On pointing at it is flagged; on save the blank is filled, the repeat renumbered (the first keeps its ID) and the toast names them. A workbook with no Row ID column asks, then gets the column after the last one |
+| Held file | `InvalidStateError` twice: "Waiting for Excel", edits kept, file unchanged; the save lands on the next try |
+| Lost permission | Nothing written; the header shows Save to this workbook; a denied prompt offers Download a copy |
+| Newer format | Opens read-only and never writes |
+| Excel saved while Lanetrace had an unsaved edit | Focus re-reads the file: Excel's rename and Lanetrace's edit both show |
+| Page errors | None in any test |
+
+Not covered here: the real Edge prompt and Excel's real lock (manual test 12 covers both), OneDrive (test 11), Excel on Mac (test 10b).

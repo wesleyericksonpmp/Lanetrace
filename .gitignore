@@ -35,3 +35,7 @@ test-screenshots/
 *.temp
 nul
 
+
+# Single-workbook test output
+tests/single-workbook/out/
+__pycache__/

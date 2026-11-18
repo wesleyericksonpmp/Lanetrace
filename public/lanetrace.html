@@ -452,8 +452,18 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
   border-bottom:1px solid var(--border); font-size:13px }
 .plan-offer .sp-btn, .plan-offer .sandbox-close { flex-shrink:0 }
 /* v4.16.1 follow-up: sync banner and plan offer center their message and buttons on wide screens */
-#sync-banner, #plan-offer { justify-content:center; text-align:center }
-#sync-banner .sandbox-msg, #plan-offer #plan-offer-msg { flex:0 1 auto }
+#sync-banner, #plan-offer, #live-banner { justify-content:center; text-align:center }
+#sync-banner .sandbox-msg, #plan-offer #plan-offer-msg, #live-banner #live-banner-msg { flex:0 1 auto }
+/* v4.18: the live workbook's name and state under the date range */
+.live-status { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin-top:2px; min-width:0 }
+.live-status[hidden] { display:none }
+.live-status .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex-shrink:0 }
+.live-status.ok .dot { background:var(--green) }
+.live-status.warn .dot { background:var(--amber) }
+.live-status.bad .dot { background:var(--red) }
+.live-status .nm { font-weight:600; color:var(--ink, inherit); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px }
+.live-status .sp-link { font-size:12px }
+#sp-live-status .ts { display:block; font-size:11px; margin-top:2px }
 #sync-banner-folder:empty { display:none }
 #sync-banner-folder { display:block; font-size:12px; margin-top:2px }
 #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(20px); z-index:220;
@@ -830,6 +840,11 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
   <button type="button" class="sp-btn primary" id="sync-banner-reconnect">Reconnect</button>
 </div>
 <div id="sync-gate" hidden></div>
+<div id="live-banner" class="plan-offer" style="display:none" role="status">
+  <span id="live-banner-msg"></span>
+  <button type="button" class="sp-btn primary" id="live-banner-go">Reconnect</button>
+  <button type="button" class="sp-btn" id="live-banner-alt">Close plan</button>
+</div>
 <div id="folder-mismatch" class="plan-offer" style="display:none" role="status">
   <span id="folder-mismatch-msg"></span>
   <button type="button" class="sp-btn primary" id="folder-mismatch-link">Link this folder</button>
@@ -847,6 +862,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
     <h1 id="tl-title" contenteditable="plaintext-only" spellcheck="false" data-placeholder="Timeline title">Lanetrace</h1>
     <div class="sub-editable" id="tl-subtitle" contenteditable="plaintext-only" spellcheck="false" data-placeholder="Add a subtitle (optional)"></div>
     <div class="sub" id="date-range">—</div>
+    <div class="live-status" id="live-status" hidden role="status" aria-live="polite"></div>
   </div>
   <div class="meta" id="counts">—</div>
   <div class="view-tabs" role="tablist" aria-label="View">
@@ -1097,6 +1113,21 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
     <details class="sp-group" data-g="data">
       <summary><span class="sp-gt">Data &amp; sync</span><span class="sp-gs">Source, edits, sync folder</span></summary>
       <div class="sp-gb">
+    <div class="sp-section" id="sp-live-section">
+      <div class="sp-lbl">Plan workbook</div>
+      <div class="sync-status" id="sp-live-status">
+        <span class="dot"></span>
+        <span class="text">No plan workbook open</span>
+      </div>
+      <div class="sp-row" style="gap:6px;flex-wrap:wrap" id="sp-live-actions"></div>
+      <div class="sp-hint">
+        Open plan keeps your Excel workbook as the plan. Edits in Lanetrace save into it, and saves made in Excel show here.
+        Your formatting, other sheets and formulas stay as they are. The look of the timeline (title, colors, blackouts,
+        layout) saves inside the workbook too, on a hidden sheet named Lanetrace, so the workbook alone is the whole plan.
+        The first save asks the browser for permission to edit the file.
+      </div>
+    </div>
+
     <div class="sp-section" id="sp-sync-section">
       <div class="sp-lbl">Sync folder</div>
       <div class="sync-status" id="sp-sync-status">
@@ -2319,7 +2350,7 @@ const LAYOUT = {
 };
 
 // ── settings (persisted) ─────────────────────────────────────────────────
-const PREVIEW_VERSION = 'v4.17.4';
+const PREVIEW_VERSION = 'v4.18.0';
 const SETTINGS_DEFAULTS = {
   theme: 'auto',
   themePack: 'corporate-blue',
@@ -2484,7 +2515,9 @@ function loadSettings() {
 function saveSettings() {
   try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {}
   fsWriteState();   // debounced, no-op if no folder linked
+  liveSchedule();   // v4.18: debounced save into the live workbook, no-op without one
 }
+function saveSettingsLocal() { try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {} }
 const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
 // Density preset, then the user's fine-tune sliders on top.
 function layoutFor() {
@@ -2518,6 +2551,7 @@ function applySettings() {
   applyTheme(SETTINGS.theme);
   // ensure every base row has a stable key before we do anything else
   assignRowKeys(DATA_ROWS);
+  if (migrateOverlayKeys(DATA_ROWS)) { try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {} }
   // swimlane derivation uses the MERGED set so lanes from new items appear
   SWIMLANES = deriveSwimlanes(mergedRows());
 }
@@ -2530,21 +2564,47 @@ function rowKeyFor(r) {
   for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
   return 'k_' + (h >>> 0).toString(36);
 }
+// v4.18: rows are keyed by Row ID ("id_7"), as data-format.md promises. A repeated Row ID gets "~2", "~3".
+// A row with no Row ID keeps the old Title and Swimlane hash. _legacyKey is the pre-4.18 key, kept so edits
+// saved under it (browser storage, sync folder state files) can move to the Row ID key once.
+const blankVal = v => v == null || v === '';
 function assignRowKeys(rows) {
-  const seen = new Map();
+  const seen = new Map(), seenLegacy = new Map();
   rows.forEach(r => {
-    const base = rowKeyFor(r);
+    const lb = rowKeyFor(r);
+    const ln = (seenLegacy.get(lb) || 0) + 1;
+    seenLegacy.set(lb, ln);
+    r._legacyKey = ln === 1 ? lb : lb + '_' + ln;
+    const id = blankVal(r.RowID) ? '' : String(r.RowID).trim();
+    const base = id ? 'id_' + id : r._legacyKey;
     const n = (seen.get(base) || 0) + 1;
     seen.set(base, n);
-    r._rowKey = n === 1 ? base : base + '_' + n;
+    r._rowKey = n === 1 ? base : base + '~' + n;
     r._isBase = true;
   });
 }
-function mergedRows() {
-  const overlay = SETTINGS.dataOverlay || {};
-  const deleted = new Set(SETTINGS.deletedKeys || []);
-  const added   = SETTINGS.addedItems  || [];
-  const base = DATA_ROWS
+// v4.18: move edits saved under pre-4.18 keys to the Row ID keys of these rows. Returns how many moved.
+function migrateOverlayKeys(rows, s = SETTINGS) {
+  const map = new Map();
+  rows.forEach(r => { if (r._legacyKey && r._legacyKey !== r._rowKey) map.set(r._legacyKey, r._rowKey); });
+  if (!map.size) return 0;
+  let moved = 0;
+  const ov = s.dataOverlay || {};
+  for (const k of Object.keys(ov)) {
+    const nk = map.get(k);
+    if (nk && !ov[nk]) { ov[nk] = ov[k]; delete ov[k]; moved++; }
+  }
+  const re = k => { const nk = map.get(k); if (nk) { moved++; return nk; } return k; };
+  if (s.deletedKeys?.length) s.deletedKeys = s.deletedKeys.map(re);
+  if (s.rowOrder?.length) s.rowOrder = s.rowOrder.map(re);
+  return moved;
+}
+// The rows as the app shows them: base rows, then edits, deletions, added rows and row order from s.
+function rowsWith(baseRows, s) {
+  const overlay = s.dataOverlay || {};
+  const deleted = new Set(s.deletedKeys || []);
+  const added   = s.addedItems  || [];
+  const base = baseRows
     .filter(r => !deleted.has(r._rowKey))
     .map(r => {
       const patch = overlay[r._rowKey];
@@ -2552,11 +2612,36 @@ function mergedRows() {
     });
   const all = [...base, ...added];
   // v4.16: rows inserted above or below another keep that place. Rows missing from the saved order stay after it.
-  const order = SETTINGS.rowOrder || [];
+  const order = s.rowOrder || [];
   if (!order.length) return all;
   const pos = new Map(order.map((k, i) => [k, i]));
   return all.map((r, i) => [r, pos.has(r._rowKey) ? pos.get(r._rowKey) : order.length + i])
     .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+function mergedRows() { return rowsWith(DATA_ROWS, SETTINGS); }
+// v4.18: the overlay that turns baseRows into targetRows (both keyed). Used to rebase edits and undo
+// history onto new base rows after a save or a reload from disk. Fields starting with "_" are internal.
+const ROW_FIELDS_OF = r => Object.keys(r).filter(k => !k.startsWith('_'));
+function sameVal(a, b) {
+  if (blankVal(a) && blankVal(b)) return true;
+  return typeof a === 'object' || typeof b === 'object' ? JSON.stringify(a) === JSON.stringify(b) : String(a) === String(b);
+}
+function overlayFrom(baseRows, targetRows) {
+  const byKey = new Map(baseRows.map(r => [r._rowKey, r]));
+  const inTarget = new Set(targetRows.map(r => r._rowKey));
+  const dataOverlay = {}, addedItems = [];
+  for (const t of targetRows) {
+    const b = byKey.get(t._rowKey);
+    if (!b) { const a = { _rowKey: t._rowKey }; ROW_FIELDS_OF(t).forEach(f => { a[f] = t[f]; }); addedItems.push(a); continue; }
+    const patch = {};
+    new Set([...ROW_FIELDS_OF(b), ...ROW_FIELDS_OF(t)]).forEach(f => { if (!sameVal(b[f], t[f])) patch[f] = t[f] ?? null; });
+    if (Object.keys(patch).length) dataOverlay[t._rowKey] = patch;
+  }
+  const deletedKeys = baseRows.filter(r => !inTarget.has(r._rowKey)).map(r => r._rowKey);
+  const natural = rowsWith(baseRows, { dataOverlay: {}, deletedKeys, addedItems, rowOrder: [] }).map(r => r._rowKey);
+  const want = targetRows.map(r => r._rowKey);
+  const rowOrder = natural.every((k, i) => k === want[i]) ? [] : want;
+  return { dataOverlay, addedItems, deletedKeys, rowOrder };
 }
 
 // Detect swimlanes from the data. Preserves user's saved order for known names,
@@ -2700,13 +2785,15 @@ function depSpan(r) {
 }
 function rowIdIndex(rows = mergedRows()) {
   const m = new Map();
-  rows.forEach(r => { if (r.RowID != null && r.RowID !== '') m.set(String(r.RowID).trim(), r); });
+  rows.forEach(r => { if (r.RowID != null && r.RowID !== '' && !m.has(String(r.RowID).trim())) m.set(String(r.RowID).trim(), r); });   // v4.18: the first row keeps a repeated ID
   return m;
 }
 // Checks the shown rows' dependencies against every item, hidden ones included.
 // Returns issues for the "needs attention" chip and conflicts (successor starts before its predecessor finishes).
 function dependencyChecks(rows) {
   const all = mergedRows(), byId = rowIdIndex(all);
+  const idSeen = new Set(), dupIds = new Set();
+  all.forEach(r => { if (blankVal(r.RowID)) return; const id = String(r.RowID).trim(); if (idSeen.has(id)) dupIds.add(id); idSeen.add(id); });
   const shown = new Set(rows.map(r => r._rowKey));
   const issues = [], conflicts = [];
   // cycles: depth-first search over every item that has dependencies
@@ -2729,6 +2816,8 @@ function dependencyChecks(rows) {
     const t = r.Title || ('Row ' + r.RowID);
     const missing = ids.filter(id => !byId.has(id));
     if (missing.length) issues.push({ key: r._rowKey, msg: `${t}: depends on Row ID ${missing.join(', ')}, which does not exist` });
+    const twice = ids.filter(id => dupIds.has(id));   // v4.18: saving renumbers the repeats, so the link may point at the wrong row
+    if (twice.length) issues.push({ key: r._rowKey, msg: `${t}: depends on Row ID ${twice.join(', ')}, which more than one row uses` });
     if (ids.some(id => byId.get(id) === r)) issues.push({ key: r._rowKey, msg: `${t}: depends on itself` });
     if (inCycle.has(r)) { issues.push({ key: r._rowKey, msg: `${t}: circular dependency. Remove one link in the chain` }); return; }
     const span = depSpan(r);
@@ -5185,7 +5274,7 @@ function parseSheet(bytes, sharedStrings) {
   const xml = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
   const rows = [];
   for (const row of xml.getElementsByTagName('row')) {
-    const cells = {};
+    const cells = {}, formulas = [];
     for (const c of row.getElementsByTagName('c')) {
       const ref = c.getAttribute('r');
       const col = ref.match(/[A-Z]+/)[0];
@@ -5201,9 +5290,11 @@ function parseSheet(bytes, sharedStrings) {
       }
       else if (v !== undefined) value = parseFloat(v);
       cells[col] = value;
+      if (c.getElementsByTagName('f').length) formulas.push(col);   // v4.18: never overwritten on save
     }
     // v4.15: Smartsheet keeps parent and child rows as Excel outline levels. Not enumerable, so it is never read as a column.
     Object.defineProperty(cells, '_lvl', { value: parseInt(row.getAttribute('outlineLevel') || '0', 10) });
+    Object.defineProperty(cells, '_f', { value: formulas });
     rows.push(cells);
   }
   return rows;
@@ -5451,7 +5542,11 @@ async function loadXlsx(file, opts = {}) {
   };
   const rowArrays = read(sheetName);
   if (rowArrays.length < 2) throw new Error('Sheet has no data rows.');
-  if (sheetName === 'TimelineExcel') return rowsFromTable(rowArrays);
+  if (sheetName === 'TimelineExcel') {
+    const res = rowsFromTable(rowArrays, { keepExtra: true });
+    res.workbook = { bytes: new Uint8Array(buf), extras: readWorkbookExtras(files) };   // v4.18
+    return res;
+  }
   const planRow = names.includes('Plan') ? read('Plan')[1] : null;   // Planner: Plan ID, Plan name, Date of export
   return importForeignTable(rowArrays, { fileName: file.name, opts,
     summary: names.includes('Summary') ? read('Summary') : null, planName: planRow && planRow.B });
@@ -5490,14 +5585,22 @@ async function loadCsv(file, opts = {}) {
 }
 
 // Turns a header row plus data rows (objects keyed by column) into timeline rows, with load warnings
-function rowsFromTable(rowArrays) {
+function rowsFromTable(rowArrays, opts = {}) {
   // header → map column key → internal name. v4.13: header text matches without regard to case.
   const header = rowArrays[0];
   const byLower = Object.fromEntries(Object.entries(FRIENDLY_TO_INTERNAL).map(([k, v]) => [k.toLowerCase(), v]));
-  const colMap = {};
+  const colMap = {}, extraColumns = [];
   for (const [colLetter, friendlyName] of Object.entries(header)) {
-    const internal = byLower[String(friendlyName || '').trim().toLowerCase()];
+    const text = String(friendlyName ?? '').trim();
+    const internal = byLower[text.toLowerCase()];
     if (internal) colMap[colLetter] = internal;
+    else if (opts.keepExtra && text && !extraColumns.some(c => c.label.toLowerCase() === text.toLowerCase())) {
+      // v4.18: other columns in a Lanetrace workbook come in as Data view columns, so a save keeps them
+      const cc = CUSTOM_COLUMNS.find(c => c.label.trim().toLowerCase() === text.toLowerCase());
+      const field = cc ? cc.field : 'Custom_' + text;
+      colMap[colLetter] = field;
+      extraColumns.push({ field, label: text });
+    }
   }
   const warnings = [];
   const mapped = Object.values(colMap);
@@ -5526,6 +5629,10 @@ function rowsFromTable(rowArrays) {
       }
       obj[internal] = v;
     }
+    if (raw._f && raw._f.length) {
+      const ff = raw._f.map(c => colMap[c]).filter(Boolean);
+      if (ff.length) obj._formulas = ff;
+    }
     if (obj.ItemType || obj.Title) out.push(obj);
     else if (Object.values(obj).some(v => v != null)) skipped++;   // has data but no title: dropped
   }
@@ -5546,7 +5653,7 @@ function rowsFromTable(rowArrays) {
     if (typeof r.MilestoneShape === 'string') r.MilestoneShape = r.MilestoneShape.trim().toLowerCase();
     if (r.Health != null) r.Health = normHealth(r.Health);
   });
-  return { rows: out, warnings };
+  return { rows: out, warnings, extraColumns, hasRowIdCol: Object.values(colMap).includes('RowID') };
 }
 
 // v4.13: ask a question with labeled answers. Resolves with the chosen value, or cancelValue on Escape.
@@ -5571,10 +5678,11 @@ function askChoice(title, bodyHtml, choices, cancelValue) {
   });
 }
 
-// v4.13: edits are matched to rows by title and swimlane. Before they ride along onto a newly loaded
+// v4.13: edits are matched to rows (v4.18: by Row ID). Before they ride along onto a newly loaded
 // file, say how many would apply and let the person start clean. Restores from the sync folder keep them.
 async function confirmEditsForNewFile(rows, fileName) {
   assignRowKeys(rows);
+  migrateOverlayKeys(rows);
   const keys = new Set(rows.map(r => r._rowKey));
   const edited = Object.keys(SETTINGS.dataOverlay || {});
   const matched = edited.filter(k => keys.has(k)).length;
@@ -5583,7 +5691,7 @@ async function confirmEditsForNewFile(rows, fileName) {
   const deleted = (SETTINGS.deletedKeys || []).filter(k => keys.has(k)).length;
   if (!matched && !added && !deleted) return;
   const parts = [];
-  if (matched) parts.push(`<b>${matched}</b> change${matched === 1 ? '' : 's'} to items that are also in this file, matched by title and swimlane. They would replace what the file says.`);
+  if (matched) parts.push(`<b>${matched}</b> change${matched === 1 ? '' : 's'} to items that are also in this file, matched by Row ID. They would replace what the file says.`);
   if (added) parts.push(`<b>${added}</b> item${added === 1 ? '' : 's'} you added in Lanetrace.`);
   if (deleted) parts.push(`<b>${deleted}</b> item${deleted === 1 ? '' : 's'} you deleted that ${deleted === 1 ? 'is' : 'are'} in this file again.`);
   if (orphaned) parts.push(`${orphaned} older change${orphaned === 1 ? '' : 's'} for items no longer in the file.`);
@@ -5602,8 +5710,15 @@ async function handleFile(file, opts = {}) {
     const loaded = await (isCsv ? loadCsv(file, opts) : loadXlsx(file, opts));
     const { rows, warnings } = loaded;
     if (!rows.length) throw new Error(['No usable rows found.', ...warnings].join(' '));
-    if (!opts.fromSyncFolder) await confirmEditsForNewFile(rows, file.name);
+    const wb = loaded.workbook && !loaded.mapped ? loaded.workbook : null;   // v4.18: a Lanetrace workbook
+    const live = !!(opts.liveHandle && wb);
+    if (!opts.fromSyncFolder && !opts.fromBoot && !opts.keepEdits) await confirmEditsForNewFile(rows, file.name);
+    if (!live && LIVE && !opts.fromSyncFolder) {   // a plain import replaces the live plan
+      clearTimeout(LIVE_TIMER); clearTimeout(LIVE_RETRY); liveStopWatch(); LIVE = null; SYNC_PAUSED = false;
+      try { await idbDel('live-file'); } catch (_) {}
+    }
     DATA_ROWS = rows;
+    CURRENT_WB = wb ? { bytes: wb.bytes, name: file.name } : null;
     LOADED_FILE_NAME = file.name;
     SESSION_TOUCHED = true;
     PLAN_OFFER = null;
@@ -5617,11 +5732,16 @@ async function handleFile(file, opts = {}) {
         if (!CUSTOM_COLUMNS.some(c => c.field === field)) CUSTOM_COLUMNS.push({ field, label: name, width: 130, editor: 'text', custom: true });
       }
     }
+    if (wb) liveRegisterColumns(loaded);
+    // v4.18: settings saved in the workbook (its Lanetrace sheet) replace this browser's for the plan
+    const wbx = wb && wb.extras;
+    if (wbx && wbx.settings) { applyWorkbookSettings(wbx.settings); saveSettingsLocal(); applyTitleFromSettings(); }
+    else if (wbx && wbx.error) warnings.push(wbx.error + ' Using this browser\'s settings.');
     // The plan or project name becomes the title, unless you typed your own. A title an earlier import set
     // (and you left alone) is replaced, or cleared when this file has no name.
     const cur = SETTINGS.timelineTitle || '';
     const ownTitle = cur && cur !== SETTINGS_DEFAULTS.timelineTitle && cur !== SETTINGS.importedTitle;
-    if (!ownTitle && (loaded.title || SETTINGS.importedTitle)) {
+    if (!(wbx && wbx.settings) && !ownTitle && (loaded.title || SETTINGS.importedTitle)) {
       const t = (loaded.title || '').slice(0, CHAR_LIMITS.timelineTitle);
       SETTINGS.timelineTitle = t; SETTINGS.importedTitle = t || null;
       saveSettings();
@@ -5630,10 +5750,12 @@ async function handleFile(file, opts = {}) {
     applySettings();
     syncSettingsUi();
     render();
+    if (live) await liveAttach(opts.liveHandle, file, loaded);
+    else renderLiveUi();
     // cache a copy in the sync folder for auto-reload next session
     let cacheWriteError = null;
     if (opts.fromSyncFolder) PENDING_CACHE = null;
-    else if (SYNC_DIR) {
+    else if (SYNC_DIR && !SYNC_PAUSED) {
       try {
         // the cache is always .xlsx, so a CSV or a mapped export is stored as the Excel template filled with its rows
         const buf = isCsv || loaded.mapped ? generateXlsxTemplate({ rows: exportTable(rows).rows, extraColumns: [], creator: 'Lanetrace' }) : await file.arrayBuffer();
@@ -5644,7 +5766,7 @@ async function handleFile(file, opts = {}) {
       }
     }
     fsWriteState();
-    if (FS_SUPPORTED && !SYNC_STATUS.linked) {
+    if (FS_SUPPORTED && !SYNC_STATUS.linked && !live) {
       let seen = true; try { seen = localStorage.getItem('lanetrace-sync-tip') === '1'; localStorage.setItem('lanetrace-sync-tip', '1'); } catch (_) {}
       // v4.15: after a mapped load, wait until its message (hidden rows, Change mapping) has had its time
       if (!seen) setTimeout(() => toast('Tip: link a sync folder in Settings > Data & sync to keep your edits if browser data is cleared, or to use them on another computer.', '', 9000), loaded.mapped ? 9500 : 2500);
@@ -5653,12 +5775,16 @@ async function handleFile(file, opts = {}) {
     if (cacheWriteError) {
       toast(`Loaded ${rows.length} rows from ${file.name}, but could not write ${DATA_CACHE_FILE}: ${cacheWriteWhy(cacheWriteError)}. ${CACHE_RETRY_HINT}`, 'err', 9000);
     } else if (warnings.length) toast(`Loaded ${rows.length} rows from ${file.name}. ${warnings.join(' ')}`, 'err', 8000);
+    else if (live && LIVE && LIVE.readOnly) toast(`Opened ${file.name} read-only. ${LIVE.message}`, 'err', 9000);
+    else if (live) toast(opts.fromBoot ? `Reopened ${file.name}` : `Opened ${file.name}. Edits save to this workbook${LIVE && LIVE.status === 'needs-permission' ? ' after you click Save to this workbook' : ''}.`, 'ok', 6000);
     else if (loaded.mapped) toast([`Loaded ${rows.length} rows from ${file.name}.`, ...loaded.notes].join(' '), '', 9000,
       { label: 'Change mapping', run: () => handleFile(LAST_IMPORT_FILE, { remap: true }) });
     else toast(`Loaded ${rows.length} rows from ${file.name}`);
+    return live;
   } catch (e) {
     if (e.message === 'Load canceled.') toast('Load canceled');
     else { console.error(e); toast('Load failed: ' + (e.message || e), 'err'); }
+    return false;
   }
 }
 
@@ -6191,11 +6317,567 @@ function exportBaseName() {
   const base = (named ? SETTINGS.timelineTitle : 'Lanetrace').replace(/[\\/:*?"<>|]+/g, '').trim() || 'Lanetrace';
   return `${base}-${new Date().toISOString().slice(0, 10)}`;
 }
+// ── v4.18: the workbook is the document (docs/single-workbook-spec.md) ──────────────────────────────
+// Save writes into the user's own workbook: only the TimelineExcel sheet's cells, plus Lanetrace's own very
+// hidden sheet, a custom XML backup of the settings, and the title in the core properties. Every other part
+// of the file is copied as it is, still compressed. Moved here from the desktop prototype (workbook-patch.js),
+// now keyed by Row ID and shared by the web page.
+const LT_SHEET = 'Lanetrace', LT_MARKER = 'lanetrace-workbook', LT_FORMAT = 1, LT_XML_NS = 'urn:lanetrace:settings:1';
+const LT_CHUNK = 30000;   // Excel holds 32,767 characters in a cell
+const NS_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const NS_CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const NS_XMLNS = 'http://www.w3.org/XML/1998/namespace';
+const REL_WORKSHEET = NS_REL + '/worksheet', REL_CUSTOMXML = NS_REL + '/customXml';
+const CT_WORKSHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+// Settings that belong to the plan and travel in the workbook. The rest stay in this browser (spec 4.2, 15.2).
+const PERSONAL_KEYS = new Set(['dataOverlay', 'addedItems', 'deletedKeys', 'rowOrder', 'activeView', 'dataGroupBy',
+  'dataColOrder', 'dataColWidths', 'dataHiddenCols', 'theme', 'importedTitle']);
+function planSettings(s = SETTINGS) {
+  const out = {};
+  Object.keys(SETTINGS_DEFAULTS).forEach(k => { if (!PERSONAL_KEYS.has(k) && s[k] !== undefined) out[k] = s[k]; });
+  return out;
+}
+
+// code: not-template | mismatch | structure | formula | verify | xml | zip | version
+class WorkbookError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const wbDec = b => new TextDecoder().decode(b);
+const wbEnc = s => new TextEncoder().encode(s);
+const wbColOf = ref => ref.match(/[A-Z]+/)[0];
+const wbRowOf = ref => parseInt(ref.match(/\d+/)[0], 10);
+const wbColName = i => { let s = ''; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+const wbKids = (el, name) => [...el.children].filter(c => c.localName === name);
+function wbParse(bytes, what) {
+  const d = new DOMParser().parseFromString(wbDec(bytes), 'application/xml');
+  if (d.getElementsByTagName('parsererror').length) throw new WorkbookError('xml', `${what} is not readable XML.`);
+  return d;
+}
+const wbXml = doc => wbEnc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + new XMLSerializer().serializeToString(doc.documentElement));
+const wbSerial = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5);
+// text Excel can hold: no control characters, one kind of line break
+const wbClean = s => String(s).replace(/\r\n?/g, '\n').replace(/[^\x09\x0A\x20-퟿-�\u{10000}-\u{10FFFF}]/gu, '');
+function wbHash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+// A row's fingerprint: its template fields as Lanetrace reads them
+function rowFingerprint(r) {
+  return wbHash(JSON.stringify(TEMPLATE_COLUMNS.map(c => { const f = FRIENDLY_TO_INTERNAL[c.h]; return fieldNorm(f, r[f]); })));
+}
+// one value the way the reader compares it: dates as yyyy-mm-dd, Shown as yes or no, blanks as ''
+function fieldNorm(f, v) {
+  if (f === 'IsShown') return isRowShown({ IsShown: v }) ? '' : 'No';
+  if (blankVal(v)) return '';
+  if (DATE_INTERNAL.has(f)) { const d = parseDate(v); return d ? wbSerial(d) + '' : wbClean(v); }
+  if (f === 'ItemType') return normItemType(v) || wbClean(v);
+  return wbClean(v);
+}
+// path of a part a relationship points at, from the part that holds the relationship
+function wbResolve(fromPath, target) {
+  if (target.startsWith('/')) return target.slice(1);
+  return new URL(target, 'http://x/' + fromPath).pathname.slice(1);
+}
+const TEMPLATE_FIELDS = new Set(Object.values(FRIENDLY_TO_INTERNAL));
+const wbRelsPath = path => path.replace(/([^/]+)$/, '_rels/$1.rels');
+
+// ── zip: copy untouched entries as they are, deflate replaced and added ones ──
+async function wbDeflate(data) {
+  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+}
+async function wbRepack(orig, replacements, additions = {}) {
+  const view = new DataView(orig.buffer, orig.byteOffset, orig.byteLength);
+  let eocd = -1;
+  for (let i = orig.length - 22; i >= Math.max(0, orig.length - 65558); i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new WorkbookError('zip', 'The file is not a workbook.');
+  const count = view.getUint16(eocd + 10, true);
+  let p = view.getUint32(eocd + 16, true);
+  if (count === 0xFFFF || p === 0xFFFFFFFF) throw new WorkbookError('zip', 'The workbook is too large for Lanetrace to save in place.');
+  const entries = [];
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const setData = async (e, raw) => { e.data = await wbDeflate(raw); e.method = 8; e.crc = crc32(raw) >>> 0; e.csize = e.data.length; e.usize = raw.length; };
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(p, true) !== 0x02014b50) throw new WorkbookError('zip', 'The workbook file is damaged.');
+    const nameLen = view.getUint16(p + 28, true), local = view.getUint32(p + 42, true);
+    const e = { made: view.getUint16(p + 4, true), flags: view.getUint16(p + 8, true), method: view.getUint16(p + 10, true),
+      time: view.getUint16(p + 12, true), date: view.getUint16(p + 14, true), crc: view.getUint32(p + 16, true),
+      csize: view.getUint32(p + 20, true), usize: view.getUint32(p + 24, true), attrs: view.getUint32(p + 38, true),
+      nameBytes: orig.subarray(p + 46, p + 46 + nameLen) };
+    if (e.flags & 1) throw new WorkbookError('zip', 'The workbook is password protected.');
+    e.name = wbDec(e.nameBytes);
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    e.data = orig.subarray(start, start + e.csize);
+    if (Object.prototype.hasOwnProperty.call(replacements, e.name)) await setData(e, replacements[e.name]);
+    e.flags &= 0x0800;   // keep only the UTF-8 name flag: sizes go in the header, so no data descriptor
+    entries.push(e);
+    p += 46 + nameLen + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+  }
+  const missing = Object.keys(replacements).filter(n => !entries.some(e => e.name === n));
+  if (missing.length) throw new WorkbookError('zip', `Part ${missing[0]} is not in the workbook.`);
+  for (const [name, raw] of Object.entries(additions)) {
+    if (entries.some(e => e.name === name)) throw new WorkbookError('zip', `Part ${name} is already in the workbook.`);
+    const e = { made: 20, flags: 0, time: dosTime, date: dosDate, attrs: 0, name, nameBytes: wbEnc(name) };
+    await setData(e, raw);
+    entries.push(e);
+  }
+  const size = entries.reduce((n, e) => n + 30 + 46 + 2 * e.nameBytes.length + e.data.length, 22);
+  const out = new Uint8Array(size), ov = new DataView(out.buffer);
+  let o = 0;
+  const common = (at, e) => {   // the 26 bytes local and central headers share, from "version needed"
+    ov.setUint16(at, 20, true); ov.setUint16(at + 2, e.flags, true); ov.setUint16(at + 4, e.method, true);
+    ov.setUint16(at + 6, e.time, true); ov.setUint16(at + 8, e.date, true); ov.setUint32(at + 10, e.crc, true);
+    ov.setUint32(at + 14, e.csize, true); ov.setUint32(at + 18, e.usize, true); ov.setUint16(at + 22, e.nameBytes.length, true);
+  };
+  for (const e of entries) {
+    e.offset = o;
+    ov.setUint32(o, 0x04034b50, true); common(o + 4, e);
+    out.set(e.nameBytes, o + 30); out.set(e.data, o + 30 + e.nameBytes.length);
+    o += 30 + e.nameBytes.length + e.data.length;
+  }
+  const cdStart = o;
+  for (const e of entries) {
+    ov.setUint32(o, 0x02014b50, true); ov.setUint16(o + 4, e.made, true); common(o + 6, e);
+    ov.setUint32(o + 38, e.attrs, true); ov.setUint32(o + 42, e.offset, true);
+    out.set(e.nameBytes, o + 46);
+    o += 46 + e.nameBytes.length;
+  }
+  ov.setUint32(o, 0x06054b50, true); ov.setUint16(o + 8, entries.length, true); ov.setUint16(o + 10, entries.length, true);
+  ov.setUint32(o + 12, o - cdStart, true); ov.setUint32(o + 16, cdStart, true);
+  return out;
+}
+
+// ── reading Lanetrace's own parts ──
+// cells of a small sheet by reference ("A5" -> value), with shared, inline and formula strings
+function wbSheetCells(bytes, sharedStrings) {
+  const xml = new DOMParser().parseFromString(wbDec(bytes), 'application/xml');
+  const out = {};
+  for (const c of xml.getElementsByTagName('c')) {
+    const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent;
+    let val;
+    if (t === 's') val = sharedStrings[parseInt(v, 10)];
+    else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+    else if (t === 'str') val = v ?? '';
+    else if (v !== undefined) val = t === 'b' ? v === '1' : parseFloat(v);
+    if (val !== undefined) out[c.getAttribute('r')] = val;
+  }
+  return out;
+}
+function wbWorkbookSheets(files) {
+  const wb = wbParse(files['xl/workbook.xml'], 'The workbook');
+  const rels = files['xl/_rels/workbook.xml.rels'] ? wbParse(files['xl/_rels/workbook.xml.rels'], 'The workbook relationships') : null;
+  return [...wb.getElementsByTagName('sheet')].map(s => {
+    const rid = s.getAttributeNS(NS_REL, 'id') || s.getAttribute('r:id');
+    const rel = rels && [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid);
+    return { el: s, name: s.getAttribute('name'), state: s.getAttribute('state') || 'visible', rid,
+      path: rel ? wbResolve('xl/workbook.xml', rel.getAttribute('Target')) : null };
+  });
+}
+function findLanetraceXml(files) {
+  for (const name of Object.keys(files)) {
+    if (!/^customXml\/item\d+\.xml$/i.test(name)) continue;
+    try {
+      const d = new DOMParser().parseFromString(wbDec(files[name]), 'application/xml');
+      if (d.documentElement && d.documentElement.namespaceURI === LT_XML_NS) return { name, doc: d };
+    } catch (_) {}
+  }
+  return null;
+}
+// { found, source: 'sheet' | 'xml', format, version, savedAt, settings, fingerprints: Map, error }
+function readWorkbookExtras(files) {
+  const res = { found: false, source: null, format: 0, version: '', savedAt: '', settings: null, fingerprints: new Map(), error: '' };
+  const parseSettings = txt => {
+    const o = JSON.parse(txt);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('not an object');
+    return o;
+  };
+  try {
+    const sheet = wbWorkbookSheets(files).find(s => s.name === LT_SHEET);
+    if (sheet && sheet.path && files[sheet.path]) {
+      const cells = wbSheetCells(files[sheet.path], parseSharedStrings(files['xl/sharedStrings.xml']));
+      if (cells.A1 === LT_MARKER) {
+        res.found = true; res.source = 'sheet';
+        res.format = Number(cells.B1) || 1;
+        res.version = String(cells.A2 ?? ''); res.savedAt = String(cells.A3 ?? '');
+        let json = '';
+        for (let r = 5; cells['A' + r] != null && cells['A' + r] !== ''; r++) json += String(cells['A' + r]);
+        for (let r = 5; cells['D' + r] != null && cells['D' + r] !== ''; r++) res.fingerprints.set(String(cells['D' + r]).trim(), String(cells['E' + r] ?? ''));
+        if (res.format <= LT_FORMAT) {
+          try { res.settings = parseSettings(json); }
+          catch (e) { res.error = 'The Lanetrace sheet has settings Lanetrace could not read.'; }
+        }
+      }
+    }
+  } catch (e) { console.warn('Lanetrace sheet read failed:', e); }
+  if (!res.settings && res.format <= LT_FORMAT) {   // the backup part: Excel on Mac is untested with very hidden sheets
+    const x = findLanetraceXml(files);
+    if (x) {
+      const root = x.doc.documentElement;
+      const fmt = Number(root.getAttribute('format')) || 1;
+      if (!res.found) { res.found = true; res.source = 'xml'; res.format = fmt; res.version = root.getAttribute('version') || ''; }
+      const st = [...root.getElementsByTagNameNS(LT_XML_NS, 'settings')][0];
+      if (fmt <= LT_FORMAT && st) {
+        try { res.settings = parseSettings(st.textContent); res.error = ''; if (res.source === 'sheet') res.source = 'xml'; }
+        catch (_) { res.error = res.error || 'The workbook has Lanetrace settings Lanetrace could not read.'; }
+      }
+    }
+  }
+  return res;
+}
+
+// ── the patch ──
+// bytes: the workbook as it is on disk now. baseRows: the rows Lanetrace read from these bytes (keyed).
+// targetRows: the rows as Lanetrace shows them. opts: { settings, addRowIdCol, version, savedAt }.
+// Resolves with { bytes, stats }. Throws WorkbookError.
+async function patchWorkbook(bytes, baseRows, targetRows, opts = {}) {
+  const files = await unzip(bytes.slice().buffer);
+  if (!files['xl/workbook.xml']) throw new WorkbookError('not-template', 'It is not an Excel workbook.');
+  const sheets = wbWorkbookSheets(files);
+  const planSheet = sheets.find(s => s.name === 'TimelineExcel');
+  if (!planSheet || !planSheet.path || !files[planSheet.path]) throw new WorkbookError('not-template', 'It has no TimelineExcel sheet.');
+  const path = planSheet.path;
+  const raws = parseSheet(files[path], parseSharedStrings(files['xl/sharedStrings.xml']));
+  if (raws.length < 1 || !isTemplateHeader(raws[0])) throw new WorkbookError('not-template', 'Its plan sheet does not use the Lanetrace column headers.');
+  const doc = wbParse(files[path], 'The plan sheet');
+  const rowEls = [...doc.getElementsByTagName('row')];   // same order as raws
+  const sheetData = rowEls[0].parentNode, headerEl = rowEls[0], headerNum = +headerEl.getAttribute('r');
+  const replacements = {}, additions = {};
+  const stats = { cells: 0, added: 0, removed: 0, moved: false, columns: 0 };
+
+  // header text -> field, the way rowsFromTable maps it (a repeated header: the last one wins)
+  const byLower = Object.fromEntries(Object.entries(FRIENDLY_TO_INTERNAL).map(([k, v]) => [k.toLowerCase(), v]));
+  const fieldCol = {};
+  for (const [col, h] of Object.entries(raws[0])) {
+    const text = String(h ?? '').trim().toLowerCase();
+    if (!text) continue;
+    const custom = CUSTOM_COLUMNS.find(c => c.label.trim().toLowerCase() === text);
+    if (byLower[text]) fieldCol[byLower[text]] = col;
+    else if (custom) fieldCol[custom.field] = col;
+  }
+
+  // the sheet rows the app reads as items, in the same order and with the same keys as rowsFromTable
+  const read = rowsFromTable(raws).rows;
+  const diskEls = [];
+  for (let i = 1; i < raws.length; i++) {
+    if (!Object.keys(raws[i]).length) continue;
+    const v = f => fieldCol[f] ? raws[i][fieldCol[f]] : null;
+    if (!blankVal(v('ItemType')) || !blankVal(v('Title'))) diskEls.push(rowEls[i]);
+  }
+  if (diskEls.length !== read.length) throw new WorkbookError('mismatch', 'Lanetrace could not line up the rows in the workbook.');
+  assignRowKeys(read);
+  const disk = read.map((r, i) => ({ el: diskEls[i], key: r._rowKey }));
+  const baseKeys = baseRows.map(r => r._rowKey);
+  if (disk.length !== baseKeys.length || disk.some((d, i) => d.key !== baseKeys[i]))
+    throw new WorkbookError('mismatch', 'The workbook changed since Lanetrace read it.');
+  const byKey = new Map(disk.map(d => [d.key, d]));
+  const fracRaw = disk.map(d => { const c = fieldCol.PercentComplete; return c ? raws[rowEls.indexOf(d.el)][c] : null; }).filter(n => typeof n === 'number');
+  const fractional = fracRaw.some(n => n > 0) && fracRaw.every(n => n <= 1);
+
+  const ov = overlayFrom(baseRows, targetRows);
+  const table = exportTable(targetRows);
+  const colIdx = Object.fromEntries(table.cols.map((c, i) => [c.field, i]));
+  const tIndex = new Map(targetRows.map((r, i) => [r._rowKey, i]));
+  const encode = (f, v) => {
+    if (v instanceof Date) return wbSerial(v);
+    if (blankVal(v)) return null;
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    if (typeof v === 'number') return f === 'PercentComplete' && fractional ? v / 100 : v;
+    return wbClean(v);
+  };
+  const valueFor = (ti, f) => encode(f, f in colIdx ? table.rows[ti][colIdx[f]] : targetRows[ti][f]);
+
+  // ── cells ──
+  const cellsOf = rowEl => wbKids(rowEl, 'c');
+  const findCell = (rowEl, col) => cellsOf(rowEl).find(c => wbColOf(c.getAttribute('r')) === col);
+  const colEls = [...doc.getElementsByTagName('col')];
+  const colStyle = col => {
+    const n = colLettersToIndex(col) + 1;
+    const hit = colEls.find(x => +x.getAttribute('min') <= n && n <= +x.getAttribute('max'));
+    return hit ? hit.getAttribute('style') : null;
+  };
+  function makeCell(rowEl, col, style) {
+    const c = doc.createElementNS(NS_MAIN, 'c');
+    c.setAttribute('r', col + rowEl.getAttribute('r'));
+    if (style) c.setAttribute('s', style);
+    const idx = colLettersToIndex(col);
+    rowEl.insertBefore(c, cellsOf(rowEl).find(x => colLettersToIndex(wbColOf(x.getAttribute('r'))) > idx) || null);
+    return c;
+  }
+  // v: null clears the cell, a number or text sets it. The cell keeps its style. donor: a row to copy a new cell's style from.
+  function setCell(rowEl, col, v, donor, field) {
+    let c = findCell(rowEl, col);
+    if (c && wbKids(c, 'f').length) {
+      const label = Object.keys(FRIENDLY_TO_INTERNAL).find(k => FRIENDLY_TO_INTERNAL[k] === field) || field;
+      throw new WorkbookError('formula', `"${label}" in row ${rowEl.getAttribute('r')} is a formula in Excel. Change it in Excel.`);
+    }
+    if (v == null) { if (c && c.children.length) { c.replaceChildren(); c.removeAttribute('t'); stats.cells++; } return; }
+    if (!c) c = makeCell(rowEl, col, (donor && findCell(donor, col)?.getAttribute('s')) || colStyle(col));
+    c.replaceChildren();
+    if (typeof v === 'number') {
+      c.removeAttribute('t');
+      c.appendChild(doc.createElementNS(NS_MAIN, 'v')).textContent = String(v);
+    } else {   // inline text, so sharedStrings.xml stays untouched
+      c.setAttribute('t', 'inlineStr');
+      const t = c.appendChild(doc.createElementNS(NS_MAIN, 'is')).appendChild(doc.createElementNS(NS_MAIN, 't'));
+      t.setAttributeNS(NS_XMLNS, 'xml:space', 'preserve');
+      t.textContent = v;
+    }
+    stats.cells++;
+  }
+  const hasTables = doc.getElementsByTagName('tablePart').length > 0;
+  // A field with a value but no column in this workbook gets a new column after the last one in use.
+  function ensureCol(f) {
+    if (fieldCol[f]) return fieldCol[f];
+    if (f === 'RowID' && !opts.addRowIdCol) return null;
+    const label = Object.keys(FRIENDLY_TO_INTERNAL).find(k => FRIENDLY_TO_INTERNAL[k] === f) || CUSTOM_COLUMNS.find(c => c.field === f)?.label;
+    if (!label) return null;
+    if (hasTables) throw new WorkbookError('structure', `The plan is an Excel table with no "${label}" column. Add that column in Excel first.`);
+    const last = Math.max(0, ...[...doc.getElementsByTagName('c')].map(c => colLettersToIndex(wbColOf(c.getAttribute('r')))));
+    const lastHead = cellsOf(headerEl).pop();
+    const col = fieldCol[f] = wbColName(last + 1);
+    setCell(headerEl, col, label, null, f);
+    if (lastHead && lastHead.getAttribute('s')) findCell(headerEl, col).setAttribute('s', lastHead.getAttribute('s'));
+    stats.columns++;
+    return col;
+  }
+  const write = (rowEl, f, v, donor) => { const col = v == null ? fieldCol[f] : ensureCol(f); if (col) setCell(rowEl, col, v, donor, f); };
+
+  // ── edits to rows that are in the file ──
+  for (const [key, edit] of Object.entries(ov.dataOverlay)) {
+    const d = byKey.get(key), ti = tIndex.get(key);
+    for (const f of Object.keys(edit)) if (!f.startsWith('_')) write(d.el, f, valueFor(ti, f), null);
+  }
+
+  // ── rows deleted, added or moved ──
+  const deleted = new Set(ov.deletedKeys);
+  const keep = disk.filter(d => !deleted.has(d.key));
+  stats.removed = disk.length - keep.length;
+  const isBase = r => byKey.has(r._rowKey);
+  const baseTarget = targetRows.filter(isBase).map(r => r._rowKey);
+  stats.moved = keep.some((d, i) => d.key !== baseTarget[i]);
+  const addedIdx = targetRows.map((r, i) => isBase(r) ? -1 : i).filter(i => i >= 0);
+  const addedInside = addedIdx.length > 0 && targetRows.slice(addedIdx[0]).some(isBase);
+  const donorRow = (keep[keep.length - 1] || disk[disk.length - 1] || { el: headerEl }).el;
+  const copyDonor = donorRow !== headerEl;
+  // A new row: the look of the last plan row, the values of the added item. reuse: an empty row already in the sheet.
+  function newRow(ti, num, reuse) {
+    const el = reuse || doc.createElementNS(NS_MAIN, 'row');
+    el.setAttribute('r', String(num));
+    if (!reuse && copyDonor) for (const dc of cellsOf(donorRow)) if (dc.getAttribute('s')) makeCell(el, wbColOf(dc.getAttribute('r')), dc.getAttribute('s'));
+    table.cols.forEach(c => write(el, c.field, valueFor(ti, c.field), copyDonor ? donorRow : null));
+    stats.added++;
+    return el;
+  }
+  const numOf = el => +el.getAttribute('r');
+  const hasValues = el => cellsOf(el).some(c => c.children.length);
+
+  if (!stats.removed && !stats.moved && !addedInside) {
+    // nothing moves: new rows go under the last plan row, into empty rows where the sheet has them
+    let num = Math.max(headerNum, ...disk.map(d => numOf(d.el)));
+    for (const ti of addedIdx) {
+      for (;;) {
+        num++;
+        const there = wbKids(sheetData, 'row').find(r => numOf(r) === num);
+        if (there && hasValues(there)) continue;
+        const el = newRow(ti, num, there);
+        if (!there) sheetData.insertBefore(el, wbKids(sheetData, 'row').find(r => numOf(r) > num) || null);
+        break;
+      }
+    }
+  } else {
+    // rows move, so their numbers change. Anything in the sheet that points at a row by number would break.
+    const dataEls = wbKids(sheetData, 'row').filter(e => numOf(e) > headerNum);
+    if (dataEls.some(e => e.getElementsByTagName('f').length))
+      throw new WorkbookError('structure', 'The plan rows hold formulas, and deleting or moving rows would break them. Delete or move the rows in Excel.');
+    const below = name => [...doc.getElementsByTagName(name)].some(m => wbRowOf((m.getAttribute('ref') || m.getAttribute('sqref') || 'A1').split(':').pop()) > headerNum);
+    if (below('mergeCell') || below('hyperlink') || doc.getElementsByTagName('legacyDrawing').length)
+      throw new WorkbookError('structure', 'The plan rows hold merged cells, links or comments, and deleting or moving rows would break them. Delete or move the rows in Excel.');
+    const app = new Set(disk.map(d => d.el));
+    const others = dataEls.filter(e => !app.has(e) && hasValues(e));   // rows the app does not read: kept, after the plan rows
+    dataEls.forEach(e => e.remove());
+    const seq = targetRows.map((r, ti) => isBase(r) ? byKey.get(r._rowKey).el : newRow(ti, 0, null));
+    [...seq, ...others].forEach((el, i) => {
+      const n = headerNum + 1 + i;
+      el.setAttribute('r', String(n));
+      cellsOf(el).forEach(c => c.setAttribute('r', wbColOf(c.getAttribute('r')) + n));
+      sheetData.appendChild(el);
+    });
+  }
+
+  // ── ranges that name the last row or column ──
+  const allRows = wbKids(sheetData, 'row');
+  const lastRow = Math.max(headerNum, ...allRows.map(numOf));
+  const lastPlanRow = Math.max(headerNum + 1, ...allRows.filter(hasValues).map(numOf));
+  const lastCol = Math.max(0, ...[...doc.getElementsByTagName('c')].map(c => colLettersToIndex(wbColOf(c.getAttribute('r')))));
+  const changedShape = stats.added || stats.removed || stats.columns;
+  const stretch = (el, toRow) => {   // "A1:U9" -> same start, new end
+    const [a, b] = (el.getAttribute('ref') || '').split(':');
+    if (!b || wbRowOf(a) !== headerNum) return;
+    el.setAttribute('ref', `${a}:${wbColName(Math.max(colLettersToIndex(wbColOf(b)), stats.columns ? lastCol : 0))}${toRow}`);
+  };
+  const root = doc.documentElement;
+  const dim = wbKids(root, 'dimension')[0];
+  if (dim && changedShape) dim.setAttribute('ref', `${dim.getAttribute('ref').split(':')[0]}:${wbColName(lastCol)}${lastRow}`);
+  if (changedShape) wbKids(root, 'autoFilter').forEach(f => stretch(f, lastPlanRow));
+  if (hasTables && (stats.added || stats.removed)) {
+    const rels = files[wbRelsPath(path)] ? wbParse(files[wbRelsPath(path)], 'The sheet relationships') : null;
+    for (const tp of doc.getElementsByTagName('tablePart')) {
+      const rid = tp.getAttributeNS(NS_REL, 'id') || tp.getAttribute('r:id');
+      const rel = rels && [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid);
+      const tPath = rel && wbResolve(path, rel.getAttribute('Target'));
+      if (!tPath || !files[tPath]) throw new WorkbookError('structure', 'The plan is an Excel table Lanetrace could not find.');
+      const tDoc = wbParse(files[tPath], 'The table');
+      stretch(tDoc.documentElement, lastPlanRow);
+      wbKids(tDoc.documentElement, 'autoFilter').forEach(f => stretch(f, lastPlanRow));
+      replacements[tPath] = wbXml(tDoc);
+    }
+  }
+  // the workbook-level filter range Excel keeps for the sheet
+  const wbDoc = wbParse(files['xl/workbook.xml'], 'The workbook');
+  let wbChanged = false;
+  if (changedShape) {
+    const idx = [...wbDoc.getElementsByTagName('sheet')].findIndex(s => s.getAttribute('name') === 'TimelineExcel');
+    for (const dn of wbDoc.getElementsByTagName('definedName')) {
+      if (dn.getAttribute('name') !== '_xlnm._FilterDatabase' || dn.getAttribute('localSheetId') !== String(idx)) continue;
+      const m = /^(.*!\$?)([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/.exec(dn.textContent.trim());
+      if (m && +m[3] === headerNum) {
+        dn.textContent = `${m[1]}${m[2]}$${m[3]}:$${wbColName(Math.max(colLettersToIndex(m[4]), stats.columns ? lastCol : 0))}$${lastPlanRow}`;
+        wbChanged = true;
+      }
+    }
+  }
+  replacements[path] = wbXml(doc);
+
+  // ── Lanetrace's own parts ──
+  if (opts.settings) {
+    writeLanetraceParts(files, wbDoc, replacements, additions, opts, targetRows);
+    wbChanged = true;
+  }
+  if (wbChanged) replacements['xl/workbook.xml'] = wbXml(wbDoc);
+  const out = await wbRepack(bytes, replacements, additions);
+  await verifyWorkbook(out, table, targetRows);
+  return { bytes: out, stats };
+}
+
+function writeLanetraceParts(files, wbDoc, replacements, additions, opts, targetRows) {
+  const relsDoc = wbParse(files['xl/_rels/workbook.xml.rels'], 'The workbook relationships');
+  const ctDoc = wbParse(files['[Content_Types].xml'], 'The content types');
+  const relEls = () => [...relsDoc.getElementsByTagName('Relationship')];
+  const nextRid = () => 'rId' + (Math.max(0, ...relEls().map(r => parseInt((r.getAttribute('Id') || '').replace(/\D/g, ''), 10) || 0)) + 1);
+  const addRel = (type, target) => {
+    const el = relsDoc.createElementNS(NS_PKG_REL, 'Relationship');
+    const id = nextRid();
+    el.setAttribute('Id', id); el.setAttribute('Type', type); el.setAttribute('Target', target);
+    relsDoc.documentElement.appendChild(el);
+    return id;
+  };
+  let relsChanged = false, ctChanged = false;
+  const settingsJson = JSON.stringify(opts.settings);
+
+  // the very hidden sheet: found by name through workbook.xml, never by part path (Excel renames the part)
+  const cell = (ref, v) => typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>`
+    : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(wbClean(v))}</t></is></c>`;
+  const rows = new Map();
+  const put = (r, xml) => rows.set(r, (rows.get(r) || '') + xml);
+  put(1, cell('A1', LT_MARKER) + cell('B1', LT_FORMAT));
+  put(2, cell('A2', opts.version || APP_VERSION));
+  put(3, cell('A3', opts.savedAt || new Date().toISOString()));
+  put(4, cell('A4', 'Settings JSON') + cell('D4', 'Row ID') + cell('E4', 'Row hash'));
+  const chunks = settingsJson.match(new RegExp(`[\\s\\S]{1,${LT_CHUNK}}`, 'g')) || ['{}'];
+  const fps = targetRows.filter(r => !blankVal(r.RowID)).map(r => [String(r.RowID).trim(), rowFingerprint(r)]);
+  const n = Math.max(chunks.length, fps.length);
+  for (let i = 0; i < n; i++) {
+    const r = 5 + i;
+    if (chunks[i]) put(r, cell('A' + r, chunks[i]));
+    if (fps[i]) put(r, cell('D' + r, fps[i][0]) + cell('E' + r, fps[i][1]));
+  }
+  const sheetXml = wbEnc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
+    `<worksheet xmlns="${NS_MAIN}"><sheetData>` +
+    [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([r, x]) => `<row r="${r}">${x}</row>`).join('') +
+    '</sheetData></worksheet>');
+  const sheets = [...wbDoc.getElementsByTagName('sheet')];
+  const mine = sheets.find(s => s.getAttribute('name') === LT_SHEET);
+  let sheetPath = null;
+  if (mine) {
+    const rid = mine.getAttributeNS(NS_REL, 'id') || mine.getAttribute('r:id');
+    const rel = relEls().find(r => r.getAttribute('Id') === rid);
+    sheetPath = rel && wbResolve('xl/workbook.xml', rel.getAttribute('Target'));
+    if (!sheetPath || !files[sheetPath]) throw new WorkbookError('structure', 'The workbook has a Lanetrace sheet Lanetrace could not find.');
+    mine.setAttribute('state', 'veryHidden');
+    replacements[sheetPath] = sheetXml;
+  } else {
+    let k = sheets.length + 1;
+    while (files[`xl/worksheets/sheet${k}.xml`]) k++;
+    sheetPath = `xl/worksheets/sheet${k}.xml`;
+    const rid = addRel(REL_WORKSHEET, `worksheets/sheet${k}.xml`); relsChanged = true;
+    const el = wbDoc.createElementNS(NS_MAIN, 'sheet');
+    el.setAttribute('name', LT_SHEET);
+    el.setAttribute('sheetId', String(Math.max(0, ...sheets.map(s => +s.getAttribute('sheetId') || 0)) + 1));
+    el.setAttribute('state', 'veryHidden');
+    el.setAttributeNS(NS_REL, 'r:id', rid);   // the serializer declares r: where it is not in scope (spec 7.1)
+    wbKids(wbDoc.documentElement, 'sheets')[0].appendChild(el);
+    additions[sheetPath] = sheetXml;
+    const ov = ctDoc.createElementNS(NS_CT, 'Override');
+    ov.setAttribute('PartName', '/' + sheetPath); ov.setAttribute('ContentType', CT_WORKSHEET);
+    ctDoc.documentElement.appendChild(ov); ctChanged = true;
+  }
+
+  // the custom XML backup, found by its namespace (SharePoint adds its own customXml items)
+  const xmlBody = wbEnc(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<lanetrace xmlns="${LT_XML_NS}" format="${LT_FORMAT}" version="${escapeXml(opts.version || APP_VERSION)}"><settings>${escapeXml(settingsJson)}</settings></lanetrace>`);
+  const existing = findLanetraceXml(files);
+  if (existing) replacements[existing.name] = xmlBody;
+  else {
+    let k = 1;
+    while (Object.keys(files).some(f => f.toLowerCase() === `customxml/item${k}.xml`)) k++;
+    additions[`customXml/item${k}.xml`] = xmlBody;
+    addRel(REL_CUSTOMXML, `../customXml/item${k}.xml`); relsChanged = true;
+    const hasXmlDefault = [...ctDoc.getElementsByTagName('Default')].some(d => (d.getAttribute('Extension') || '').toLowerCase() === 'xml');
+    if (!hasXmlDefault) {
+      const d = ctDoc.createElementNS(NS_CT, 'Default');
+      d.setAttribute('Extension', 'xml'); d.setAttribute('ContentType', 'application/xml');
+      ctDoc.documentElement.insertBefore(d, ctDoc.documentElement.firstChild); ctChanged = true;
+    }
+  }
+  if (relsChanged) replacements['xl/_rels/workbook.xml.rels'] = wbXml(relsDoc);
+  if (ctChanged) replacements['[Content_Types].xml'] = wbXml(ctDoc);
+
+  // the title, so File Explorer and SharePoint show it
+  const title = opts.settings.timelineTitle;
+  if (files['docProps/core.xml'] && title && title !== SETTINGS_DEFAULTS.timelineTitle) {
+    const core = wbParse(files['docProps/core.xml'], 'The document properties');
+    const DC = 'http://purl.org/dc/elements/1.1/';
+    let t = core.getElementsByTagNameNS(DC, 'title')[0];
+    if (!t || t.textContent !== title) {
+      if (!t) { t = core.createElementNS(DC, 'dc:title'); core.documentElement.appendChild(t); }
+      t.textContent = wbClean(title);
+      replacements['docProps/core.xml'] = wbXml(core);
+    }
+  }
+}
+
+// Reads the patched workbook with Lanetrace's own reader and compares every column with what the app shows.
+async function verifyWorkbook(out, table, targetRows) {
+  let back;
+  try { back = await loadXlsx(new File([out], 'check.xlsx')); }
+  catch (e) { throw new WorkbookError('verify', `The saved workbook would not read back (${e.message || e}).`); }
+  const rows = back.rows;
+  if (rows.length !== targetRows.length) throw new WorkbookError('verify', `The saved workbook would have ${rows.length} rows, not ${targetRows.length}.`);
+  const fields = table.cols.map(c => c.field).filter(f => f !== 'RowID' || targetRows.every(r => !blankVal(r.RowID)));
+  for (let r = 0; r < rows.length; r++) for (const f of fields) {
+    if (!TEMPLATE_FIELDS.has(f) && !(f in rows[r]) && blankVal(targetRows[r][f])) continue;
+    const a = fieldNorm(f, rows[r][f]), b = fieldNorm(f, targetRows[r][f]);
+    if (a !== b) {
+      const label = Object.keys(FRIENDLY_TO_INTERNAL).find(k => FRIENDLY_TO_INTERNAL[k] === f) || f;
+      throw new WorkbookError('verify', `Row ${r + 1}, "${label}" would read back as "${a}" instead of "${b}".`);
+    }
+  }
+  return back;
+}
+
 // v4.15: SharePoint's preview runs the file in a sandbox with no downloads, printing or storage. Set by
 // detectSandbox. Export buttons say so there instead of reporting a download that never arrives.
 let SANDBOXED = false;
 const SANDBOX_BLOCKED = ['sp-download-template', 'sp-export-svg', 'sp-export-pdf', 'sp-export-pptx', 'sp-export-png',
-  'sp-export-copy', 'sp-export-xlsx', 'sp-export-csv', 'grid-export-xlsx', 'st-copy-image'];
+  'sp-export-copy', 'sp-export-xlsx', 'sp-export-csv', 'grid-export-xlsx', 'st-copy-image',
+  'sp-live-open', 'sp-live-saveas', 'sp-live-save', 'sp-live-copy', 'live-save-btn'];
 // v4.17.4: the preview can't read the plan saved next to the HTML, so with nothing loaded it shows the
 // built-in sample. Say that plainly, so the sample isn't taken for the plan or for an error.
 function updateSandboxMsg() {
@@ -6249,12 +6931,19 @@ document.getElementById('sp-export-xlsx').addEventListener('click', exportExcel)
 document.getElementById('sp-export-csv').addEventListener('click', exportCsv);
 document.getElementById('grid-export-xlsx').addEventListener('click', exportExcel);
 
-document.getElementById('sp-load-xlsx').addEventListener('click', () => document.getElementById('sp-file-input').click());
+document.getElementById('sp-load-xlsx').addEventListener('click', () => LIVE_SUPPORTED && !SANDBOXED ? livePick() : document.getElementById('sp-file-input').click());
 document.getElementById('sp-file-input').addEventListener('change', ev => {
   const f = ev.target.files[0]; if (f) handleFile(f);
   ev.target.value = '';   // allow same file re-selection
 });
-document.getElementById('sp-reset-data').addEventListener('click', () => {
+document.getElementById('sp-reset-data').addEventListener('click', async () => {
+  if (LIVE) {   // v4.18: the sample must never save into the plan's workbook
+    if (!await askConfirm('Close the plan and show the sample?', `${LIVE.name} stays as it is. Open it again with Open plan.`, 'Show the sample')) return;
+    clearTimeout(LIVE_TIMER); clearTimeout(LIVE_RETRY); liveStopWatch(); LIVE = null; SYNC_PAUSED = false;
+    try { await idbDel('live-file'); } catch (_) {}
+    renderLiveUi();
+  }
+  CURRENT_WB = null;
   DATA_ROWS = DATA.slice();
   LOADED_FILE_NAME = '';
   PENDING_CACHE = null;
@@ -6277,7 +6966,11 @@ window.addEventListener('drop', ev => {
   ev.preventDefault(); dragCounter = 0; dz.classList.remove('on');
   if (GRID_ROW_DRAG) return;
   const f = ev.dataTransfer.files[0];
-  if (f && /\.(xlsx|csv)$/i.test(f.name)) handleFile(f);
+  // v4.18: a dropped workbook opens live, like Open plan. The handle must be asked for during the drop event.
+  const item = ev.dataTransfer.items && ev.dataTransfer.items[0];
+  const handleP = f && /\.xlsx$/i.test(f.name) && item && item.getAsFileSystemHandle && !SANDBOXED ? item.getAsFileSystemHandle() : null;
+  if (handleP) handleP.then(h => h && h.kind === 'file' ? liveOpenHandle(h) : handleFile(f)).catch(() => handleFile(f));
+  else if (f && /\.(xlsx|csv)$/i.test(f.name)) handleFile(f);
   else toast('Please drop an Excel (.xlsx) or CSV file', 'err');
 });
 
@@ -6343,6 +7036,12 @@ function renderSyncUi() {
     hint.textContent = 'File System Access API requires a Chromium browser (Edge, Chrome). Firefox / Safari use localStorage only.';
     return;
   }
+  if (SYNC_PAUSED) {   // v4.18
+    box.classList.remove('linked','pending');
+    box.querySelector('.text').textContent = 'Paused while a plan workbook is open. Close plan to use the sync folder again.';
+    acts.innerHTML = '';
+    return;
+  }
   if (!SYNC_STATUS.linked) {
     box.classList.remove('linked','pending');
     box.querySelector('.text').textContent = 'Not linked · settings save locally only';
@@ -6386,6 +7085,7 @@ async function fsQueryMode(handle) {
 async function fsBoot() {
   if (!FS_SUPPORTED) return;
   try {
+    if (LIVE_SUPPORTED && await idbGet('live-file')) { SYNC_PAUSED = true; return; }   // v4.18: the workbook is the plan
     const handle = await idbGet('sync-dir');
     if (!handle) return;
     SYNC_DIR = handle;
@@ -6430,8 +7130,13 @@ async function fsRestoreFromDisk() {
   try {
     const dh = await SYNC_DIR.getFileHandle(DATA_CACHE_FILE);
     const df = await dh.getFile();
-    const { rows } = await loadXlsx(df);
-    if (rows.length) { DATA_ROWS = rows; LOADED_FILE_NAME = df.name; hadData = true; }
+    const loaded = await loadXlsx(df);
+    const { rows } = loaded;
+    if (rows.length) {
+      DATA_ROWS = rows; LOADED_FILE_NAME = df.name; hadData = true;
+      CURRENT_WB = loaded.workbook ? { bytes: loaded.workbook.bytes, name: df.name } : null;   // v4.18: for Save as one workbook
+      liveRegisterColumns(loaded);
+    }
   } catch (e) {
     if (e.name !== 'NotFoundError') console.warn('Data cache read failed:', e);
   }
@@ -6522,7 +7227,7 @@ async function fsDisconnect() {
 const SYNC_GATE_ROOTS = ['header', 'main', '#settings-panel', '#more-menu', '#sp-backdrop'];
 function layoutNoticeBars() {
   let y = 0;
-  ['sandbox-banner', 'sync-banner', 'folder-mismatch', 'plan-offer'].forEach(id => {
+  ['sandbox-banner', 'live-banner', 'sync-banner', 'folder-mismatch', 'plan-offer'].forEach(id => {
     const el = document.getElementById(id);
     if (!el || el.style.display === 'none') return;
     el.style.top = y + 'px';
@@ -6831,6 +7536,469 @@ async function fsWriteStateNow() {
   }
 }
 
+// ── v4.18: a plan opened live from its workbook ─────────────────────────────────────────────────────
+// Open plan (or a drop) keeps the file's handle. Edits save into that workbook about a second after the last
+// change, once the browser allows writing (the first Save to this workbook click asks). While Excel or OneDrive
+// holds the file, the edits stay in Lanetrace and the save retries. The handle is kept in IndexedDB.
+const LIVE_SUPPORTED = 'showOpenFilePicker' in window;
+const XLSX_TYPES = [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }];
+let LIVE = null;          // { handle, name, base: {lastModified, size}, savedSettings, status, message, readOnly, hasSheet, hasRowIdCol, addRowIdCol, lastSaved, saving, again }
+let CURRENT_WB = null;    // { bytes, name }: the TimelineExcel workbook DATA_ROWS was read from, for Save as one workbook
+let SYNC_PAUSED = false;  // a live workbook replaces the sync folder (spec 9)
+let LIVE_TIMER = 0, LIVE_RETRY = 0;
+const LIVE_DELAY = 1000, LIVE_RETRY_MS = 10000;
+
+function liveHasEdits(s = SETTINGS) {
+  return Object.keys(s.dataOverlay || {}).length > 0 || (s.addedItems || []).length > 0 ||
+    (s.deletedKeys || []).length > 0 || (s.rowOrder || []).length > 0;
+}
+function liveDirty() {
+  if (!LIVE) return false;
+  return liveHasEdits() || JSON.stringify(planSettings()) !== LIVE.savedSettings;
+}
+function liveSetStatus(status, message = '') {
+  if (!LIVE) return;
+  LIVE.status = status; LIVE.message = message;
+  renderLiveUi();
+}
+// Called by saveSettings after every change.
+function liveSchedule() {
+  if (!LIVE || LIVE.readOnly || LIVE.status === 'reconnect') return;
+  if (liveDirty() && LIVE.status !== 'waiting' && LIVE.status !== 'error') liveSetStatus(LIVE.status === 'needs-permission' ? 'needs-permission' : 'unsaved');
+  clearTimeout(LIVE_TIMER);
+  LIVE_TIMER = setTimeout(() => liveSave({ gesture: false }), LIVE_DELAY);
+}
+// Something is being edited on screen: an automatic save would change row keys under it, so it waits.
+function liveBusyEditing() {
+  const choice = document.getElementById('choice-back');
+  return !!(GRID_EDITOR.td || document.getElementById('modal-back')?.classList.contains('on') || (choice && !choice.hidden));
+}
+
+// Row IDs: a row with none, or with one an earlier row already uses, gets the next free number (spec 5).
+function fillRowIds(rows = mergedRows()) {
+  const used = new Set(), filled = [], dupes = [];
+  let next = Math.max(0, ...rows.map(r => Number(r.RowID) || 0)) + 1;
+  const plan = [];
+  for (const r of rows) {
+    const id = blankVal(r.RowID) ? '' : String(r.RowID).trim();
+    if (id && !used.has(id)) { used.add(id); continue; }
+    while (used.has(String(next))) next++;
+    const n = next++;
+    used.add(String(n));
+    (id ? dupes : filled).push({ title: r.Title || '(no title)', from: id, to: n });
+    plan.push([r._rowKey, n]);
+  }
+  for (const [key, n] of plan) {
+    const ai = findAddedIndex(key);
+    if (ai >= 0) SETTINGS.addedItems[ai] = { ...SETTINGS.addedItems[ai], RowID: n };
+    else { const ov = SETTINGS.dataOverlay = SETTINGS.dataOverlay || {}; ov[key] = { ...(ov[key] || {}), RowID: n }; }
+  }
+  return { filled, dupes };
+}
+function rowIdToast(fix) {
+  const parts = [];
+  if (fix.filled.length) parts.push(`Filled ${fix.filled.length} blank Row ID${fix.filled.length > 1 ? 's' : ''}`);
+  if (fix.dupes.length) parts.push(`renumbered ${fix.dupes.length} repeated Row ID${fix.dupes.length > 1 ? 's' : ''}: ` +
+    fix.dupes.slice(0, 4).map(d => `"${d.title}" ${d.from} → ${d.to}`).join(', ') + (fix.dupes.length > 4 ? ', …' : ''));
+  if (parts.length) toast(parts.join('; ') + '.', fix.dupes.length ? 'err' : 'ok', 9000);
+}
+
+// Fold saved edits into the base rows: DATA_ROWS becomes the rows read back from the saved workbook, the
+// overlay empties, and the undo history is rebased so Ctrl+Z still works after an automatic save.
+function rebaseHistory(oldBase, newBase, keyMap) {
+  const newByKey = new Map(newBase.map(r => [r._rowKey, r]));
+  HISTORY.stack = HISTORY.stack.map(json => {
+    try {
+      const snap = JSON.parse(json);
+      const rows = rowsWith(oldBase, snap).map(r => {
+        const k = keyMap.get(r._rowKey) || r._rowKey, nb = newByKey.get(k);
+        return { ...r, _rowKey: k, RowID: blankVal(r.RowID) && nb ? nb.RowID : r.RowID };
+      });
+      return JSON.stringify({ ...snap, ...overlayFrom(newBase, rows) });
+    } catch (_) { return json; }
+  });
+}
+function foldInto(newRows, targetRows) {
+  assignRowKeys(newRows);
+  const keyMap = new Map();
+  targetRows.forEach((r, i) => { if (newRows[i]) keyMap.set(r._rowKey, newRows[i]._rowKey); });
+  const oldBase = DATA_ROWS;
+  DATA_ROWS = newRows;
+  rebaseHistory(oldBase, newRows, keyMap);
+  SETTINGS.dataOverlay = {}; SETTINGS.addedItems = []; SETTINGS.deletedKeys = []; SETTINGS.rowOrder = [];
+  try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {}
+  if (SELECTED_ROW_KEY && keyMap.has(SELECTED_ROW_KEY)) SELECTED_ROW_KEY = keyMap.get(SELECTED_ROW_KEY);
+  if (EDITOR.key && keyMap.has(EDITOR.key)) EDITOR.key = keyMap.get(EDITOR.key);
+  return keyMap;
+}
+
+// Settings from a workbook's Lanetrace sheet go over the browser's (spec 4.3). Only plan settings.
+function applyWorkbookSettings(ws) {
+  if (!ws) return;
+  const clean = {};
+  Object.keys(SETTINGS_DEFAULTS).forEach(k => {
+    if (PERSONAL_KEYS.has(k) || !(k in ws)) return;
+    const d = SETTINGS_DEFAULTS[k], v = ws[k];
+    const ok = d === null || v === null || typeof d === typeof v && Array.isArray(d) === Array.isArray(v);
+    if (ok) clean[k] = v;
+  });
+  if (clean.themePack && !THEME_PACKS[clean.themePack]) delete clean.themePack;
+  if (clean.swimlaneColors) clean.swimlaneColors = stripSeedColors(clean.swimlaneColors);
+  Object.assign(SETTINGS, clean);
+  SETTINGS.importedTitle = null;
+}
+
+// Reads a live workbook file. Returns handleFile's load result plus the workbook parts.
+async function liveRead(file) {
+  const loaded = await loadXlsx(file);
+  assignRowKeys(loaded.rows);
+  return loaded;
+}
+
+async function liveOpenHandle(handle, opts = {}) {
+  let file;
+  try { file = await handle.getFile(); }
+  catch (e) { toast(`Could not open ${handle.name}: ${e.message || e}`, 'err', 8000); return false; }
+  if (!/\.xlsx$/i.test(file.name)) { await handleFile(file); return false; }
+  const ok = await handleFile(file, { liveHandle: handle, fromBoot: !!opts.fromBoot, keepEdits: !!opts.keepEdits });
+  return ok;
+}
+// Set up LIVE after handleFile loaded a workbook from a handle.
+async function liveAttach(handle, file, loaded) {
+  const ex = loaded.workbook.extras;
+  clearTimeout(LIVE_RETRY);
+  LIVE = { handle, name: file.name, base: { lastModified: file.lastModified, size: file.size },
+    savedSettings: JSON.stringify(planSettings()), status: 'live', message: '', readOnly: false,
+    hasSheet: ex.found && !!ex.settings, hasRowIdCol: loaded.hasRowIdCol, addRowIdCol: null, lastSaved: '', saving: false, again: false };
+  if (ex.format > LT_FORMAT) {
+    LIVE.readOnly = true;
+    liveSetStatus('readonly', `Saved by a newer Lanetrace (workbook format ${ex.format}). Update Lanetrace to edit it.`);
+  }
+  if (SYNC_DIR) { SYNC_DIR = null; SYNC_STATUS.linked = false; SYNC_STATUS.needsPermission = false; }
+  SYNC_PAUSED = true;
+  try { await idbSet('live-file', handle); } catch (_) {}
+  const perm = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+  if (!LIVE.readOnly && perm !== 'granted') LIVE.status = liveDirty() || !LIVE.hasSheet ? 'needs-permission' : 'live';
+  renderLiveUi(); renderSyncUi(); renderSyncBanner();
+  if (!LIVE.readOnly && perm === 'granted' && liveDirty()) liveSchedule();
+}
+
+async function livePick() {
+  if (sandboxBlocked()) return;
+  if (!LIVE_SUPPORTED) { document.getElementById('sp-file-input').click(); return; }
+  let handle;
+  try { [handle] = await window.showOpenFilePicker({ types: [...XLSX_TYPES, { description: 'CSV', accept: { 'text/csv': ['.csv'] } }], excludeAcceptAllOption: false, multiple: false }); }
+  catch (e) { if (e.name !== 'AbortError') toast('Could not open the file picker: ' + (e.message || e), 'err'); return; }
+  await liveOpenHandle(handle);
+}
+
+// Checks write access; asks for it only from a click (gesture).
+async function liveEnsureWrite(gesture) {
+  let perm = await LIVE.handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+  if (perm !== 'granted' && gesture) {
+    try { perm = await LIVE.handle.requestPermission({ mode: 'readwrite' }); }
+    catch (e) { perm = 'denied'; }
+  }
+  return perm === 'granted';
+}
+
+// Save into the live workbook. gesture: started by a click or Ctrl+S, so the browser may ask for permission.
+async function liveSave({ gesture = false } = {}) {
+  if (!LIVE) return false;
+  clearTimeout(LIVE_TIMER);
+  if (LIVE.readOnly) { if (gesture) toast(LIVE.message || 'This workbook is read-only in Lanetrace.', 'err', 8000); return false; }
+  if (LIVE.saving) { LIVE.again = true; return false; }
+  if (!gesture && LIVE.status === 'reconnect') return false;
+  if (!gesture && !liveDirty()) return false;
+  if (!gesture && liveBusyEditing()) { LIVE_TIMER = setTimeout(() => liveSave({ gesture: false }), LIVE_DELAY); return false; }
+  if (!await liveEnsureWrite(gesture)) {
+    liveSetStatus('needs-permission');
+    if (gesture) toast(`The browser did not allow saving to ${LIVE.name}. Use Download a copy to save your edits as a workbook.`, 'err', 9000,
+      { label: 'Download a copy', run: () => liveDownloadCopy() });
+    return false;
+  }
+  LIVE.saving = true;
+  liveSetStatus('saving');
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const file = await LIVE.handle.getFile();
+      if (file.lastModified !== LIVE.base.lastModified || file.size !== LIVE.base.size) {
+        const merged = await liveMergeFromDisk(file, { saving: true });
+        if (!merged) return false;   // a conflict is waiting for the person
+      }
+      if (LIVE.hasRowIdCol === false && LIVE.addRowIdCol === null) {
+        LIVE.addRowIdCol = await askChoice('Add a Row ID column?',
+          `<p><b>${escapeHtml(LIVE.name)}</b> has no Row ID column. Lanetrace uses Row IDs to match its edits to your rows, so a renamed item keeps its place and edits.</p><p>Lanetrace adds the column after your last column and leaves the rest of the sheet as it is.</p>`,
+          [{ label: 'Save without Row IDs', value: false }, { label: 'Add Row ID column', value: true, primary: true }], false);
+      }
+      const fix = LIVE.hasRowIdCol || LIVE.addRowIdCol ? fillRowIds() : { filled: [], dupes: [] };
+      const target = mergedRows();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let res;
+      try {
+        res = await patchWorkbook(bytes, DATA_ROWS, target, { settings: planSettings(), addRowIdCol: !!LIVE.addRowIdCol });
+      } catch (e) {
+        if (e.code === 'mismatch' && attempt === 0) { LIVE.base = { lastModified: -1, size: -1 }; continue; }   // read it again, then retry once
+        throw e;
+      }
+      try {
+        const w = await LIVE.handle.createWritable();
+        await w.write(res.bytes);
+        await w.close();
+      } catch (e) {
+        if (e && e.name === 'NotAllowedError') { liveSetStatus('needs-permission'); toast(`The browser no longer allows saving to ${LIVE.name}. Click Save to this workbook.`, 'err', 9000); return false; }
+        // Excel desktop or OneDrive holds the file. The edits stay here; try again shortly, on focus and on the next change.
+        console.warn('Live save waiting:', e);
+        liveSetStatus('waiting', liveWaitWhy(e));
+        clearTimeout(LIVE_RETRY);
+        LIVE_RETRY = setTimeout(() => liveSave({ gesture: false }), LIVE_RETRY_MS);
+        return false;
+      }
+      const after = await LIVE.handle.getFile();
+      LIVE.base = { lastModified: after.lastModified, size: after.size };
+      const back = await liveRead(new File([res.bytes], LIVE.name));
+      foldInto(back.rows, target);
+      CURRENT_WB = { bytes: res.bytes, name: LIVE.name };
+      LIVE.savedSettings = JSON.stringify(planSettings());
+      LIVE.hasSheet = true;
+      if (LIVE.addRowIdCol) LIVE.hasRowIdCol = true;
+      LIVE.lastSaved = new Date().toISOString();
+      liveSetStatus('live');
+      applySettings(); syncSettingsUi(); render();
+      rowIdToast(fix);
+      if (gesture && !fix.filled.length && !fix.dupes.length) toast(`Saved to ${LIVE.name}`);
+      return true;
+    }
+  } catch (e) {
+    console.warn('Live save failed:', e);
+    const msg = e instanceof WorkbookError ? e.message : `Lanetrace could not save: ${e.message || e}`;
+    liveSetStatus('error', msg);
+    toast(`Not saved to ${LIVE.name}. ${msg}`, 'err', 12000, { label: 'Download a copy', run: () => liveDownloadCopy() });
+    return false;
+  } finally {
+    if (LIVE) { LIVE.saving = false; if (LIVE.again) { LIVE.again = false; liveSchedule(); } }
+  }
+}
+function liveWaitWhy(e) {
+  const why = e && (e.name === 'InvalidStateError' || e.name === 'NoModificationAllowedError')
+    ? 'Excel or OneDrive has it open' : e && e.name === 'SecurityError'
+    ? 'Windows blocked the write. Controlled folder access protects some folders, such as Documents'
+    : String((e && e.message) || e).replace(/[.\s]+$/, '');
+  return `Waiting to save: ${why}. Your edits are kept, and Lanetrace saves once the file is free.`;
+}
+
+// Phase 1 (4.18.0): the file changed on disk. Its rows become the base; edits made in Lanetrace stay on top,
+// matched by Row ID. 4.18.1 replaces this with the three-way merge.
+async function liveMergeFromDisk(file, opts = {}) {
+  const loaded = await liveRead(file);
+  const before = new Map(DATA_ROWS.map(r => [r._rowKey, rowFingerprint(r)]));
+  let changed = 0;
+  loaded.rows.forEach(r => { if (before.get(r._rowKey) !== rowFingerprint(r)) changed++; });
+  changed += DATA_ROWS.filter(r => !loaded.rows.some(x => x._rowKey === r._rowKey)).length;
+  DATA_ROWS = loaded.rows;
+  CURRENT_WB = { bytes: loaded.workbook.bytes, name: file.name };
+  LIVE.base = { lastModified: file.lastModified, size: file.size };
+  LIVE.hasRowIdCol = loaded.hasRowIdCol;
+  const ex = loaded.workbook.extras;
+  if (ex.settings && JSON.stringify(planSettings()) === LIVE.savedSettings) {
+    applyWorkbookSettings(ex.settings);
+    LIVE.savedSettings = JSON.stringify(planSettings());
+    applyTitleFromSettings();
+  }
+  liveRegisterColumns(loaded);
+  applySettings(); syncSettingsUi(); render();
+  if (changed && !opts.quiet) toast(`Updated from ${file.name}: ${changed} row${changed > 1 ? 's' : ''} changed`);
+  return true;
+}
+function liveRegisterColumns(loaded) {
+  for (const c of loaded.extraColumns || []) {
+    if (!CUSTOM_COLUMNS.some(x => x.field === c.field)) CUSTOM_COLUMNS.push({ field: c.field, label: c.label, width: 130, editor: 'text', custom: true });
+  }
+}
+
+// Re-read the file when the tab gains focus (4.18.0; 4.18.1 adds the file watcher).
+async function liveCheckDisk() {
+  if (!LIVE || LIVE.saving || LIVE.status === 'reconnect') return;
+  try {
+    const file = await LIVE.handle.getFile();
+    if (file.lastModified === LIVE.base.lastModified && file.size === LIVE.base.size) {
+      if (LIVE.status === 'waiting') liveSave({ gesture: false });
+      return;
+    }
+    await liveMergeFromDisk(file);
+    if (liveDirty()) liveSchedule();
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') liveSetStatus('error', `${LIVE.name} was moved, renamed or deleted. Open it again from its new place.`);
+    else if (e && e.name === 'NotAllowedError') liveSetStatus('reconnect');
+    else console.warn('Live check failed:', e);
+  }
+}
+window.addEventListener('focus', () => liveCheckDisk());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') liveCheckDisk(); });
+
+// Without write access (Firefox, Safari, a blocked folder or a work policy): the same workbook, downloaded (spec 7.3).
+async function liveDownloadCopy() {
+  if (sandboxBlocked()) return;
+  try {
+    const { bytes, name } = await buildOneWorkbook();
+    downloadBlob(new Blob([bytes], { type: XLSX_TYPES[0].accept && Object.keys(XLSX_TYPES[0].accept)[0] }), name);
+    toast(`Downloaded ${name}. Replace your workbook with it to keep these edits.`, 'ok', 9000);
+  } catch (e) { toast('Could not build the workbook: ' + (e.message || e), 'err', 9000); }
+}
+
+// The plan as one workbook: the workbook it came from, patched, or the template filled with its rows.
+async function buildOneWorkbook() {
+  const fix = fillRowIds();
+  const target = mergedRows();
+  const opts = { settings: planSettings(), addRowIdCol: true };
+  let bytes = null, name;
+  if (CURRENT_WB) {
+    try { bytes = (await patchWorkbook(CURRENT_WB.bytes, DATA_ROWS, target, opts)).bytes; name = CURRENT_WB.name; }
+    catch (e) { if (e.code !== 'not-template' && e.code !== 'mismatch') throw e; }
+  }
+  if (!bytes) {
+    const { extra, rows } = exportTable(target);
+    const fresh = generateXlsxTemplate({ rows, extraColumns: extra, creator: 'Lanetrace' });
+    const back = await liveRead(new File([fresh], 'new.xlsx'));
+    bytes = (await patchWorkbook(fresh, back.rows, back.rows, opts)).bytes;
+    name = (LOADED_FILE_NAME || exportBaseName()).replace(/\.(xlsx|csv|txt)$/i, '') + '.xlsx';
+  }
+  rowIdToast(fix);
+  return { bytes, name, target };
+}
+
+// Save as one workbook: for a plan from a sync folder, a CSV, Planner or Smartsheet, or the sample.
+async function saveAsOneWorkbook() {
+  if (sandboxBlocked()) return;
+  let built;
+  try { built = await buildOneWorkbook(); }
+  catch (e) { toast('Could not build the workbook: ' + (e.message || e), 'err', 9000); return; }
+  if (!('showSaveFilePicker' in window)) {
+    downloadBlob(new Blob([built.bytes]), built.name);
+    toast(`Downloaded ${built.name}. Open it with Open plan next time.`, 'ok', 8000);
+    return;
+  }
+  let handle;
+  try { handle = await window.showSaveFilePicker({ suggestedName: built.name, types: XLSX_TYPES }); }
+  catch (e) { if (e.name !== 'AbortError') toast('Could not save: ' + (e.message || e), 'err'); return; }
+  try {
+    const w = await handle.createWritable(); await w.write(built.bytes); await w.close();
+  } catch (e) { toast(`Could not write ${handle.name}: ${liveWaitWhy(e)}`, 'err', 9000); return; }
+  const wasFolder = SYNC_STATUS.linked && SYNC_STATUS.dirName;
+  // the edits are in the new workbook now
+  SETTINGS.dataOverlay = {}; SETTINGS.addedItems = []; SETTINGS.deletedKeys = []; SETTINGS.rowOrder = [];
+  try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {}
+  await liveOpenHandle(handle, { keepEdits: true });
+  if (LIVE) LIVE.lastSaved = new Date().toISOString();
+  pushHistory();
+  toast(wasFolder
+    ? `Saved as ${handle.name}. The files in ${wasFolder} stay where they are, and Lanetrace no longer writes to them.`
+    : `Saved as ${handle.name}. Edits now save to this workbook.`, 'ok', 9000);
+}
+
+async function liveClose() {
+  if (!LIVE) return;
+  if (liveDirty() && !await askConfirm('Close this plan?', `Edits not yet saved to ${LIVE.name} stay in this browser.`, 'Close plan')) return;
+  clearTimeout(LIVE_TIMER); clearTimeout(LIVE_RETRY);
+  liveStopWatch();
+  LIVE = null;
+  SYNC_PAUSED = false;
+  try { await idbDel('live-file'); } catch (_) {}
+  await fsBoot();   // the sync folder, if one is linked, takes over again
+  applySettings(); syncSettingsUi(); render();
+  renderLiveUi(); renderSyncUi(); renderSyncBanner();
+  toast('Plan closed. The workbook is unchanged.');
+}
+function liveStopWatch() {}   // 4.18.1
+
+// At startup: reopen the last live workbook. Without read permission, a bar asks to reconnect.
+async function liveBoot() {
+  if (!LIVE_SUPPORTED) return;
+  let handle = null;
+  try { handle = await idbGet('live-file'); } catch (_) {}
+  if (!handle) return;
+  SYNC_PAUSED = true;
+  const read = await handle.queryPermission({ mode: 'read' }).catch(() => 'prompt');
+  if (read === 'granted') {
+    if (await liveOpenHandle(handle, { fromBoot: true })) return;
+  }
+  LIVE = { handle, name: handle.name, base: { lastModified: -1, size: -1 }, savedSettings: '', status: 'reconnect', message: '',
+    readOnly: false, hasSheet: false, hasRowIdCol: true, addRowIdCol: null, lastSaved: '', saving: false, again: false };
+}
+async function liveReconnect() {
+  if (!LIVE) return;
+  let perm = 'denied';
+  try { perm = await LIVE.handle.requestPermission({ mode: 'readwrite' }); } catch (_) {}
+  if (perm !== 'granted') {
+    try { perm = await LIVE.handle.requestPermission({ mode: 'read' }); } catch (_) {}
+  }
+  if (perm !== 'granted') { toast('The browser did not allow opening the workbook.', 'err'); return; }
+  const handle = LIVE.handle;
+  await liveOpenHandle(handle, { fromBoot: true });
+}
+
+const LIVE_LABELS = { live: 'Live', saving: 'Saving…', unsaved: 'Unsaved changes', 'needs-permission': 'Not saved yet',
+  waiting: 'Waiting for Excel', readonly: 'Read-only', reconnect: 'Reconnect', error: 'Not saved' };
+function renderLiveUi() {
+  const st = document.getElementById('live-status');
+  const bar = document.getElementById('live-banner');
+  const box = document.getElementById('sp-live-status');
+  const acts = document.getElementById('sp-live-actions');
+  if (!st || !bar || !box || !acts) return;
+  const s = LIVE ? LIVE.status : '';
+  const cls = { live: 'ok', saving: 'ok', unsaved: 'warn', 'needs-permission': 'warn', waiting: 'warn', readonly: 'off', reconnect: 'warn', error: 'bad' }[s] || 'off';
+  // header: file name and state
+  if (LIVE && s !== 'reconnect') {
+    st.hidden = false;
+    st.className = 'live-status ' + cls;
+    const needsClick = s === 'needs-permission' || s === 'unsaved' && !LIVE.lastSaved && !LIVE.hasSheet || s === 'error';
+    st.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="nm" title="${escapeHtml(LIVE.name)}">${escapeHtml(LIVE.name)}</span>` +
+      `<span class="lb">· ${escapeHtml(LIVE_LABELS[s] || s)}</span>` +
+      (needsClick && !LIVE.readOnly ? ' <button type="button" class="sp-link" id="live-save-btn">Save to this workbook</button>' : '');
+    st.title = LIVE.message || (s === 'live' && LIVE.lastSaved ? `Saved ${new Date(LIVE.lastSaved).toLocaleTimeString()}` : '');
+    const b = document.getElementById('live-save-btn');
+    if (b) b.addEventListener('click', () => liveSave({ gesture: true }));
+  } else { st.hidden = true; st.innerHTML = ''; }
+  // the bar: reconnect, or a sync folder plan that can become one workbook
+  const msg = document.getElementById('live-banner-msg'), go = document.getElementById('live-banner-go'), alt = document.getElementById('live-banner-alt');
+  let show = false;
+  if (LIVE && s === 'reconnect') {
+    show = true;
+    msg.textContent = `Your plan is in ${LIVE.name}. Click Reconnect to open it${LOADED_FILE_NAME ? '' : ' (until then, this is the built-in sample)'}.`;
+    go.textContent = 'Reconnect'; go.onclick = () => liveReconnect();
+    alt.textContent = 'Close plan'; alt.onclick = () => liveClose();
+  } else if (!LIVE && SYNC_STATUS.linked && !SYNC_STATUS.needsPermission && SYNC_STATUS.restoredData && !migrateDismissed()) {
+    show = true;
+    msg.textContent = `Your plan is in ${SYNC_STATUS.dirName} as two files. Save it as one workbook that holds the plan and its settings, and edit only that file from now on.`;
+    go.textContent = 'Save as one workbook'; go.onclick = () => saveAsOneWorkbook();
+    alt.textContent = 'Not now'; alt.onclick = () => { try { localStorage.setItem('lanetrace-migrate-later:' + SYNC_STATUS.dirName, '1'); } catch (_) {} renderLiveUi(); };
+  }
+  bar.style.display = show ? 'flex' : 'none';
+  layoutNoticeBars();
+  // Settings > Data & sync
+  box.className = 'sync-status' + (LIVE && s === 'live' ? ' linked' : LIVE ? ' pending' : '');
+  box.querySelector('.text').innerHTML = !LIVE
+    ? (LIVE_SUPPORTED ? 'No plan workbook open' : 'Open plan reads a workbook; Save downloads it (this browser cannot save to files)')
+    : `<b>${escapeHtml(LIVE.name)}</b> · ${escapeHtml(LIVE_LABELS[s] || s)}${LIVE.message ? `<div class="ts">${escapeHtml(LIVE.message)}</div>` : ''}`;
+  const btn = (id, label, primary) => `<button class="sp-btn${primary ? ' primary' : ''}" id="${id}">${label}</button>`;
+  acts.innerHTML = !LIVE
+    ? btn('sp-live-open', 'Open plan…', true) + btn('sp-live-saveas', 'Save as one workbook…')
+    : s === 'reconnect'
+      ? btn('sp-live-reconnect', 'Reconnect', true) + btn('sp-live-open', 'Open another plan…') + btn('sp-live-close', 'Close plan')
+      : (LIVE.readOnly ? '' : btn('sp-live-save', 'Save to this workbook', s !== 'live')) + btn('sp-live-open', 'Open another plan…') +
+        btn('sp-live-copy', 'Download a copy') + btn('sp-live-close', 'Close plan');
+  const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  bind('sp-live-open', livePick);
+  bind('sp-live-saveas', saveAsOneWorkbook);
+  bind('sp-live-reconnect', liveReconnect);
+  bind('sp-live-save', () => liveSave({ gesture: true }));
+  bind('sp-live-copy', liveDownloadCopy);
+  bind('sp-live-close', liveClose);
+}
+function migrateDismissed() {
+  try { return localStorage.getItem('lanetrace-migrate-later:' + SYNC_STATUS.dirName) === '1'; } catch (_) { return false; }
+}
+
 // ── undo / redo history ─────────────────────────────────────────────────
 const HISTORY = { stack: [], cursor: -1, MAX: 30 };
 const HISTORY_KEYS = ['dataOverlay','addedItems','deletedKeys','rowOrder','swimlaneColors','swimlaneTextColors','swimlaneOrder','swimlaneHidden','timelineTitle','timelineSubtitle'];
@@ -6851,6 +8019,7 @@ function restoreSnapshot(json) {
   HISTORY_KEYS.forEach(k => { SETTINGS[k] = snap[k]; });
   try { localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch(_) {}
   fsWriteState();
+  liveSchedule();
   applySettings(); syncSettingsUi(); render();
 }
 function undo() {
@@ -7038,6 +8207,7 @@ function saveEditor() {
   }
 
   const wasNew = EDITOR.isNew;
+  if (!wasNew && formulaBlock(EDITOR.key, patch)) return;
   let newKey = null;
   if (wasNew) {
     const nextId = Math.max(0, ...mergedRows().map(r => Number(r.RowID) || 0)) + 1;
@@ -8634,7 +9804,19 @@ function applyCellEdit(rowKey, field, value) {
   render();
 }
 // v4.15: several fields in one edit, so one undo reverts them all (moving a row to another sub-swimlane)
+// v4.18: a cell that is a formula in the workbook is Excel's to change (spec 7.2). Returns the field it blocks.
+function formulaBlock(rowKey, patch) {
+  const base = DATA_ROWS.find(r => r._rowKey === rowKey);
+  if (!base || !base._formulas) return null;
+  const cur = mergedRows().find(r => r._rowKey === rowKey) || base;
+  const f = Object.keys(patch).find(k => base._formulas.includes(k) && !sameVal(patch[k], cur[k]));
+  if (!f) return null;
+  const label = Object.keys(FRIENDLY_TO_INTERNAL).find(k => FRIENDLY_TO_INTERNAL[k] === f) || CUSTOM_COLUMNS.find(c => c.field === f)?.label || f;
+  toast(`"${label}" is a formula in Excel. Change it in the workbook.`, 'err', 6000);
+  return f;
+}
 function applyRowEdit(rowKey, patch) {
+  if (formulaBlock(rowKey, patch)) { render(); return; }
   const addedIdx = findAddedIndex(rowKey);
   if (addedIdx >= 0) {
     SETTINGS.addedItems[addedIdx] = { ...SETTINGS.addedItems[addedIdx], ...patch };
@@ -9259,6 +10441,12 @@ document.addEventListener('keydown', ev => {
   if (((mod && ev.shiftKey && ev.key.toLowerCase() === 'z') || (mod && ev.key.toLowerCase() === 'y')) && !isTyping(document.activeElement)) {
     ev.preventDefault(); redo(); return;
   }
+  // v4.18: Ctrl+S saves into the plan workbook, or saves the plan as one workbook
+  if (mod && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 's') {
+    ev.preventDefault();
+    if (LIVE) liveSave({ gesture: true }); else saveAsOneWorkbook();
+    return;
+  }
   // no-modifier shortcuts — skip if typing anywhere
   if (mod || ev.altKey) return;
   if (isTyping(document.activeElement)) return;
@@ -9393,10 +10581,12 @@ function renderMarkdown(text) {
 // ── boot ─────────────────────────────────────────────────────────────────
 (async () => {
   await fsBoot();               // may hydrate SETTINGS + DATA_ROWS from disk
+  await liveBoot();             // v4.18: reopen the plan workbook
   applySettings();
   syncSettingsUi();
   renderSyncUi();
   renderSyncBanner();
+  renderLiveUi();
   // v4.0 UI wiring — must happen before first render so the tabs / title / buttons exist
   initEditableTitle();
   initViewTabs();
