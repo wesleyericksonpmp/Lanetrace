@@ -6,7 +6,7 @@ One HTML file. Excel in, steering-committee visuals out. No server, no login, no
 
 Lanetrace turns a spreadsheet into a swimlane timeline for a project, program or portfolio. It runs in any modern browser, and your data never leaves it.
 
-**Version 4.17.4.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
+**Version 4.18.1.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
 
 ![The Lanetrace timeline for the Community Hospital EHR Go-Live sample: five swimlanes, a holiday change freeze band, phases, tasks and milestones across fourteen months](assets/screenshots/timeline.png)
 
@@ -19,6 +19,7 @@ Drop in a spreadsheet and get a roadmap you can put in front of executives:
 - **Swimlanes** for organizing work by team, phase or workstream, with sub-swimlanes
 - **Five item types**: phases, tasks, milestones, events and decisions
 - **Imports**: the Lanetrace Excel template, any Excel or CSV file, and exports from Microsoft Planner and Smartsheet
+- **One workbook is the plan**: open your Excel workbook in Edge or Chrome and Lanetrace edits it in place. Saves in Excel show in Lanetrace, edits in Lanetrace save into the workbook, and the timeline's look travels inside the file
 - **Two ways to edit**: one item form, or inline in the Data view grid
 - **Exports**: SVG, PNG, PDF, PowerPoint, clipboard, Excel and CSV
 - **Status updates**: builds an AI prompt for a status email from your dates and progress
@@ -63,12 +64,20 @@ It takes cues from Office Timeline (now Lucen), Microsoft Project, Microsoft Pla
 4. To load your own data:
    - Click **Settings** > **Download template** to get the Excel template (a copy is also in [examples/](examples/))
    - Fill in your data. The template's Instructions sheet explains every column
-   - Drag-drop the file onto the app (or click **Load file** in Settings). A CSV with the same headers works too
+   - Drag-drop the workbook onto the app, or click **Open plan** in **Settings → Data & sync**. A CSV with the same headers works too
    - A Planner or Smartsheet export loads as it is. Any other spreadsheet opens Match the columns
 
-Putting the HTML and your Excel file in the same OneDrive folder is not enough. Link that folder in **Settings → Data & sync**, or load the Excel file again each time you open Lanetrace.
+### One workbook (4.18)
 
-Opened from a web address (a hosted page or `http://localhost`), Chrome and Edge reconnect the linked folder on each visit once you choose **Allow on every visit**, and Lanetrace can offer **Load plan from this folder** for a spreadsheet beside the HTML. Opened as a file (`file:///`), the browser asks again each session, so click **Reconnect**, and it can't see the files beside the HTML.
+In Edge or Chrome, a workbook you open or drop stays linked: it is the plan, and the only file anyone edits, whether that is you in Excel, Copilot, or Lanetrace.
+
+- The first save asks the browser for permission: click **Save to this workbook** under the title. After that, edits save about a second after you stop
+- Saves made in Excel show in Lanetrace within a couple of seconds. If both sides changed the same cell, Lanetrace asks which to keep before it saves anything
+- While Excel has the workbook open, Lanetrace waits and saves once Excel closes it
+- Only the plan's cells change. Your formatting, other sheets and formulas stay. The title, colors, blackouts and layout save on a very hidden sheet named `Lanetrace`, so the workbook alone opens as the finished timeline
+- Rows are matched by Row ID, so renaming an item in Excel keeps its place and edits
+- A plan kept in a sync folder (`program-timeline.state.json` plus `program-timeline.data.xlsx`) still works, and **Save as one workbook** turns it into one file
+- In Firefox and Safari, open the workbook as usual; **Save as one workbook** downloads the same workbook with your edits and settings inside, under the same name
 
 ## Features
 
@@ -154,16 +163,16 @@ Lanetrace is entirely local:
 
 The one network request: the first PowerPoint export downloads its library (PptxGenJS, version pinned and integrity-checked) from jsDelivr. Every other feature works offline.
 
-Optional: Use the sync folder feature (Chromium only) to persist settings to a local folder.
+Edits save into your own workbook (Edge and Chrome) or into the browser. Lanetrace never sends the file anywhere.
 
 ## Browser Compatibility
 
 | Browser | Status |
 |---------|--------|
-| Chrome | Full support |
-| Edge | Full support |
-| Firefox | localStorage only (no sync folder) |
-| Safari | localStorage only (no sync folder) |
+| Chrome | Full support, including saving into the workbook (version 133 or later for live updates from Excel) |
+| Edge | Full support, including saving into the workbook (version 133 or later for live updates from Excel) |
+| Firefox | Opens workbooks; saves by download (no saving in place, no sync folder) |
+| Safari | Opens workbooks; saves by download (no saving in place, no sync folder) |
 
 ## SharePoint Preview
 
@@ -171,7 +180,7 @@ Clicking the file in a SharePoint document library opens it in SharePoint's prev
 
 - Edits and settings aren't saved. They reset when the file opens again
 - Downloads, exports, printing and copying the image are blocked. Those buttons say so when you click them
-- The sync folder doesn't work
+- Saving into the workbook and the sync folder don't work
 
 For everything, click **⋯** > **Download** in SharePoint and open the downloaded file. Details are in [docs/sharepoint-notes.md](docs/sharepoint-notes.md).
 

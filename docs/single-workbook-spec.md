@@ -1,8 +1,8 @@
 # Single-Workbook Plans: Spec
 
-**Status:** Draft for review
+**Status:** Built in 4.18.0 and 4.18.1 (2026-11-18). Build notes and test results in section 16
 **Target:** Lanetrace 4.18
-**Date:** 2026-11-05
+**Date:** 2026-11-05, updated 2026-11-18
 
 ## 1. Problem
 

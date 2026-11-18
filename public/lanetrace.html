@@ -1122,7 +1122,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
       </div>
     </details>
     <details class="sp-group" data-g="data">
-      <summary><span class="sp-gt">Data &amp; sync</span><span class="sp-gs">Source, edits, sync folder</span></summary>
+      <summary><span class="sp-gt">Data &amp; sync</span><span class="sp-gs">Plan workbook, source, sync folder</span></summary>
       <div class="sp-gb">
     <div class="sp-section" id="sp-live-section">
       <div class="sp-lbl">Plan workbook</div>
@@ -1179,9 +1179,9 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
         <button class="sp-btn" id="sp-reset-edits">Clear my edits</button>
       </div>
       <div class="sp-hint">
-        Click any bar or milestone on the timeline to edit it. Edits, additions, and deletions live
-        in the overlay (state file) — reloading the base xlsx never wipes them. "Clear my edits"
-        removes only your overlay, leaving the loaded data intact.
+        Click any bar or milestone on the timeline to edit it. With a plan workbook open, edits save into
+        the workbook. Otherwise they stay in this browser (and the sync folder, if linked) on top of the
+        loaded file, and "Clear my edits" removes them, leaving the loaded data intact.
       </div>
     </div>
 
@@ -1585,13 +1585,17 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
         </div>
       </details>
       <details>
-        <summary>Saving and the sync folder</summary>
+        <summary>Open and save a plan</summary>
         <div class="hb">
           <ul>
-            <li>Edits save in this browser automatically</li>
-            <li>In Edge or Chrome, link a folder in Settings, Data &amp; sync to keep the plan in two files: <em>program-timeline.state.json</em> and <em>program-timeline.data.xlsx</em></li>
-            <li>Opened from a web address, the folder reconnects on each visit once you choose Allow on every visit. Opened as a file, the browser asks again each session: click Reconnect</li>
-            <li>If Excel or OneDrive has the data file open, Lanetrace says so and tries again after your next change</li>
+            <li><b>Open plan</b> (Settings, Data &amp; sync, or drop the workbook on the page) keeps your Excel workbook as the plan. It needs Edge or Chrome</li>
+            <li>The first save asks the browser for permission: click <b>Save to this workbook</b> under the title, then <b>Save changes</b>. After that, edits save into the workbook about a second after you stop typing. Ctrl+S saves now</li>
+            <li>Saves made in Excel show in Lanetrace within a couple of seconds. If you and Excel changed the same cell, Lanetrace asks which to keep before it saves anything</li>
+            <li>While Excel has the workbook open, the header says <b>Waiting for Excel</b>. Your edits are kept and save once Excel closes the file</li>
+            <li>The look of the timeline (title, colors, blackouts, layout) saves inside the workbook, on a hidden sheet named Lanetrace. Send the one workbook and the timeline opens the same anywhere. Your formatting, other sheets and formulas stay as they are; a cell that is a formula is changed in Excel, not here</li>
+            <li>Rows are matched by Row ID. Blank or repeated Row IDs get the next free number when Lanetrace saves</li>
+            <li>A plan kept in a sync folder (<em>program-timeline.state.json</em> and <em>program-timeline.data.xlsx</em>) still works. <b>Save as one workbook</b> turns it into one file; the folder files stay where they are</li>
+            <li>Without file access (Firefox, Safari, or a blocked work browser), <b>Save as one workbook</b> or <b>Download a copy</b> downloads the same workbook with your edits and settings inside</li>
           </ul>
         </div>
       </details>
@@ -1603,6 +1607,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
             <tr><td>/</td><td>Filter items by name</td></tr>
             <tr><td>N</td><td>New item</td></tr>
             <tr><td>Tab, Enter</td><td>Move to an item and open it</td></tr>
+            <tr><td>Ctrl/⌘ + S</td><td>Save to the plan workbook</td></tr>
             <tr><td>Ctrl/⌘ + Z</td><td>Undo</td></tr>
             <tr><td>Ctrl/⌘ + Shift + Z</td><td>Redo</td></tr>
             <tr><td>Ctrl + Shift + ↑/↓</td><td>Data view: insert a row above or below</td></tr>
@@ -6077,7 +6082,8 @@ function generateXlsxTemplate(opts = {}) {
     ['Headers', 'Lanetrace matches columns by header text; capitals do not matter. A renamed header is ignored, and the load message names the missing required columns. Extra columns of your own are fine.'],
     ['CSV', 'A CSV file with these same headers loads the same way, for example a CSV UTF-8 saved from Excel. Commas, semicolons or tabs all work.'],
     ['Depends on', 'List the Row IDs of items that must finish before this one starts. Lanetrace flags an item that starts before a predecessor finishes, an ID that matches no row, and a chain that loops back on itself. It never moves your dates.'],
-    ['Row ID', 'Edits you make inside Lanetrace stay attached to their rows across new versions of this file. Keep Row IDs, titles and swimlanes stable between versions.'],
+    ['Row ID', 'Lanetrace matches rows by Row ID, so renaming an item keeps its place and edits. Keep Row IDs stable. When Lanetrace saves this workbook, blank or repeated Row IDs get the next free number.'],
+    ['Saving from Lanetrace', 'Open this workbook with Open plan in Edge or Chrome and Lanetrace saves edits back into it, changing only the plan cells. It also adds a very hidden sheet named Lanetrace with the timeline settings (title, colors, blackouts, layout). Leave that sheet alone. A cell holding a formula is never overwritten.'],
     ['Colors', 'Swimlane colors come from the theme you pick in Lanetrace. Use Color Category only to call out a single item.']
   ].forEach(([a, b]) => wide(a, b));
 
@@ -7047,9 +7053,11 @@ function renderSyncUi() {
     hint.textContent = 'File System Access API requires a Chromium browser (Edge, Chrome). Firefox / Safari use localStorage only.';
     return;
   }
+  box.title = '';
   if (SYNC_PAUSED) {   // v4.18
     box.classList.remove('linked','pending');
-    box.querySelector('.text').textContent = 'Paused while a plan workbook is open. Close plan to use the sync folder again.';
+    box.querySelector('.text').textContent = 'Paused while a plan workbook is open';
+    box.title = 'Close plan to use the sync folder again';
     acts.innerHTML = '';
     return;
   }
