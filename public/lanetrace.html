@@ -517,6 +517,17 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 #choice .ask-field { display:flex; flex-direction:column; gap:6px }
 #choice .ask-field input { font:inherit; padding:7px 9px; border:1px solid var(--border); border-radius:3px; background:var(--card); color:var(--text) }
 #choice .acts { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap }
+/* v4.18.1: changes made in both Excel and Lanetrace */
+#conflict-back { position:fixed; inset:0; background:rgba(16,24,40,.42); z-index:175; display:flex; align-items:center; justify-content:center }
+#conflict-back[hidden] { display:none }
+#conflict { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:3px; width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 48px); display:flex; flex-direction:column; padding:20px 22px }
+#conflict h2 { font-size:15px; margin:0 0 8px }
+#conflict .lead { font-size:13px; line-height:1.5; margin:0 0 10px }
+#conflict .list { overflow:auto; display:flex; flex-direction:column; gap:8px }
+#conflict .cf { border:1px solid var(--border); border-radius:3px; padding:6px 10px 8px; margin:0; font-size:13px }
+#conflict .cf legend { padding:0 4px; font-size:12px }
+#conflict .cf label { display:flex; gap:6px; align-items:baseline; padding:2px 0; overflow-wrap:anywhere }
+#conflict .acts { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap }
 #modal { background:var(--card); border:1px solid var(--border); border-radius:3px;
   width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 48px);
   box-shadow:none; display:flex; flex-direction:column; overflow:hidden;
@@ -642,7 +653,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 /* print stylesheet */
 @media print {
   header .controls, #settings-panel, #sp-backdrop, #tt, #modal-back, #palette-back,
-  #dropzone, #toast, #help-modal, #status-modal, #tl .tl-ui, .view-tabs, #issues-pop, #choice-back, .empty-layer,
+  #dropzone, #toast, #help-modal, #status-modal, #tl .tl-ui, .view-tabs, #issues-pop, #choice-back, #conflict-back, .empty-layer,
   #sandbox-banner, #sync-banner, #sync-gate, #plan-offer, #folder-mismatch { display:none !important }
   body { padding-top:0 !important }
   .chart-card.has-empty { min-height:0 }
@@ -2350,7 +2361,7 @@ const LAYOUT = {
 };
 
 // ── settings (persisted) ─────────────────────────────────────────────────
-const PREVIEW_VERSION = 'v4.18.0';
+const PREVIEW_VERSION = 'v4.18.1';
 const SETTINGS_DEFAULTS = {
   theme: 'auto',
   themePack: 'corporate-blue',
@@ -5750,7 +5761,7 @@ async function handleFile(file, opts = {}) {
     applySettings();
     syncSettingsUi();
     render();
-    if (live) await liveAttach(opts.liveHandle, file, loaded);
+    if (live) await liveAttach(opts.liveHandle, file, loaded, { fromBoot: !!opts.fromBoot });
     else renderLiveUi();
     // cache a copy in the sync folder for auto-reload next session
     let cacheWriteError = null;
@@ -7571,7 +7582,8 @@ function liveSchedule() {
 // Something is being edited on screen: an automatic save would change row keys under it, so it waits.
 function liveBusyEditing() {
   const choice = document.getElementById('choice-back');
-  return !!(GRID_EDITOR.td || document.getElementById('modal-back')?.classList.contains('on') || (choice && !choice.hidden));
+  const cf = document.getElementById('conflict-back');
+  return !!(GRID_EDITOR.td || document.getElementById('modal-back')?.classList.contains('on') || (choice && !choice.hidden) || (cf && !cf.hidden));
 }
 
 // Row IDs: a row with none, or with one an earlier row already uses, gets the next free number (spec 5).
@@ -7664,7 +7676,7 @@ async function liveOpenHandle(handle, opts = {}) {
   return ok;
 }
 // Set up LIVE after handleFile loaded a workbook from a handle.
-async function liveAttach(handle, file, loaded) {
+async function liveAttach(handle, file, loaded, opts = {}) {
   const ex = loaded.workbook.extras;
   clearTimeout(LIVE_RETRY);
   LIVE = { handle, name: file.name, base: { lastModified: file.lastModified, size: file.size },
@@ -7680,6 +7692,8 @@ async function liveAttach(handle, file, loaded) {
   const perm = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
   if (!LIVE.readOnly && perm !== 'granted') LIVE.status = liveDirty() || !LIVE.hasSheet ? 'needs-permission' : 'live';
   renderLiveUi(); renderSyncUi(); renderSyncBanner();
+  liveStartWatch();   // v4.18.1
+  if (opts.fromBoot && !LIVE.readOnly) await liveBootConflicts(loaded);
   if (!LIVE.readOnly && perm === 'granted' && liveDirty()) liveSchedule();
 }
 
@@ -7707,9 +7721,12 @@ async function liveSave({ gesture = false } = {}) {
   if (!LIVE) return false;
   clearTimeout(LIVE_TIMER);
   if (LIVE.readOnly) { if (gesture) toast(LIVE.message || 'This workbook is read-only in Lanetrace.', 'err', 8000); return false; }
-  if (LIVE.saving) { LIVE.again = true; return false; }
+  if (LIVE.saving || LIVE.merging) { LIVE.again = true; return false; }
   if (!gesture && LIVE.status === 'reconnect') return false;
-  if (!gesture && !liveDirty()) return false;
+  if (!gesture && !liveDirty()) {   // nothing left to save (a merge may have taken Excel's values): clear a waiting state
+    if (['waiting', 'unsaved'].includes(LIVE.status)) { clearTimeout(LIVE_RETRY); liveSetStatus('live'); }
+    return false;
+  }
   if (!gesture && liveBusyEditing()) { LIVE_TIMER = setTimeout(() => liveSave({ gesture: false }), LIVE_DELAY); return false; }
   if (!await liveEnsureWrite(gesture)) {
     liveSetStatus('needs-permission');
@@ -7787,28 +7804,76 @@ function liveWaitWhy(e) {
   return `Waiting to save: ${why}. Your edits are kept, and Lanetrace saves once the file is free.`;
 }
 
-// Phase 1 (4.18.0): the file changed on disk. Its rows become the base; edits made in Lanetrace stay on top,
-// matched by Row ID. 4.18.1 replaces this with the three-way merge.
+// The file changed on disk (Excel, OneDrive, or another Lanetrace saved it). Three-way merge by Row ID
+// (spec 6.2): changes on only one side apply, the same change on both sides is fine, and a cell changed to
+// different values on both sides is a conflict the person settles in one dialog before anything saves.
 async function liveMergeFromDisk(file, opts = {}) {
-  const loaded = await liveRead(file);
-  const before = new Map(DATA_ROWS.map(r => [r._rowKey, rowFingerprint(r)]));
-  let changed = 0;
-  loaded.rows.forEach(r => { if (before.get(r._rowKey) !== rowFingerprint(r)) changed++; });
-  changed += DATA_ROWS.filter(r => !loaded.rows.some(x => x._rowKey === r._rowKey)).length;
-  DATA_ROWS = loaded.rows;
-  CURRENT_WB = { bytes: loaded.workbook.bytes, name: file.name };
-  LIVE.base = { lastModified: file.lastModified, size: file.size };
-  LIVE.hasRowIdCol = loaded.hasRowIdCol;
-  const ex = loaded.workbook.extras;
-  if (ex.settings && JSON.stringify(planSettings()) === LIVE.savedSettings) {
-    applyWorkbookSettings(ex.settings);
-    LIVE.savedSettings = JSON.stringify(planSettings());
-    applyTitleFromSettings();
+  if (LIVE.merging) return false;
+  LIVE.merging = true;
+  try {
+    const loaded = await liveRead(file);
+    const theirs = loaded.rows;
+    const mine = mergedRows();
+    const { rows, conflicts, changed } = mergeThreeWay(DATA_ROWS, theirs, mine);
+    let result = rows;
+    if (conflicts.length) {
+      const prev = LIVE.status;
+      liveSetStatus('conflict', `${conflicts.length} change${conflicts.length > 1 ? 's' : ''} made in both Excel and Lanetrace`);
+      const choices = await askConflicts(conflicts, file.name);
+      result = applyConflictChoices(rows, conflicts, choices);
+      liveSetStatus(prev === 'conflict' ? 'unsaved' : prev);
+    }
+    // keep Excel's row order for its rows, then rows added in Lanetrace; a row order set in Lanetrace still applies
+    const pos = new Map(theirs.map((r, i) => [r._rowKey, i]));
+    result = result.map((r, i) => [r, pos.has(r._rowKey) ? pos.get(r._rowKey) : theirs.length + i]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    const ov = overlayFrom(theirs, result);
+    const keepOrder = (SETTINGS.rowOrder || []).length ? SETTINGS.rowOrder : ov.rowOrder;
+    // Undo steps hold only Lanetrace's own edits, so they apply to Excel's new rows as they are: undo never reverts Excel's changes
+    DATA_ROWS = theirs;
+    SETTINGS.dataOverlay = ov.dataOverlay; SETTINGS.addedItems = ov.addedItems; SETTINGS.deletedKeys = ov.deletedKeys; SETTINGS.rowOrder = keepOrder;
+    saveSettingsLocal();
+    pushHistory();
+    CURRENT_WB = { bytes: loaded.workbook.bytes, name: file.name };
+    LIVE.base = { lastModified: file.lastModified, size: file.size };
+    LIVE.hasRowIdCol = loaded.hasRowIdCol;
+    const ex = loaded.workbook.extras;
+    if (ex.settings && JSON.stringify(planSettings()) === LIVE.savedSettings) {   // settings saved elsewhere, none changed here
+      applyWorkbookSettings(ex.settings);
+      LIVE.savedSettings = JSON.stringify(planSettings());
+      applyTitleFromSettings();
+    }
+    liveRegisterColumns(loaded);
+    applySettings(); syncSettingsUi(); render();
+    if (!liveDirty() && ['waiting', 'unsaved'].includes(LIVE.status)) { clearTimeout(LIVE_RETRY); liveSetStatus('live'); }
+    if (changed && !opts.quiet) toast(`Updated from Excel: ${changed} row${changed > 1 ? 's' : ''} changed${conflicts.length ? `, ${conflicts.length} settled by you` : ''}`);
+    return true;
+  } finally { if (LIVE) LIVE.merging = false; }
+}
+// Edits left unsaved in this browser from an earlier visit, while the workbook changed in Excel. The base is
+// gone, so the row fingerprints Lanetrace saved tell which rows Excel changed since (spec 6.2, column E).
+async function liveBootConflicts(loaded) {
+  const fps = loaded.workbook.extras.fingerprints;
+  if (!liveHasEdits() || !fps.size) return;
+  const conflicts = [];
+  for (const r of DATA_ROWS) {
+    const ov = (SETTINGS.dataOverlay || {})[r._rowKey];
+    if (!ov || blankVal(r.RowID)) continue;
+    const fp = fps.get(String(r.RowID).trim());
+    if (!fp || fp === rowFingerprint(r)) continue;   // Excel left this row alone
+    for (const f of Object.keys(ov)) if (!f.startsWith('_') && !sameVal(ov[f], r[f]))
+      conflicts.push({ key: r._rowKey, kind: 'field', field: f, title: r.Title, excel: r[f], mine: ov[f] });
   }
-  liveRegisterColumns(loaded);
+  if (!conflicts.length) return;
+  liveSetStatus('conflict', 'Edits from your last visit and changes made in Excel touch the same cells');
+  const choices = await askConflicts(conflicts, LIVE.name);
+  for (const c of conflicts) if (choices.get(c.key + '|' + c.field) === 'excel') {
+    const ov = SETTINGS.dataOverlay[c.key];
+    delete ov[c.field];
+    if (!Object.keys(ov).length) delete SETTINGS.dataOverlay[c.key];
+  }
+  saveSettingsLocal(); pushHistory();
+  liveSetStatus('unsaved');
   applySettings(); syncSettingsUi(); render();
-  if (changed && !opts.quiet) toast(`Updated from ${file.name}: ${changed} row${changed > 1 ? 's' : ''} changed`);
-  return true;
 }
 function liveRegisterColumns(loaded) {
   for (const c of loaded.extraColumns || []) {
@@ -7816,9 +7881,9 @@ function liveRegisterColumns(loaded) {
   }
 }
 
-// Re-read the file when the tab gains focus (4.18.0; 4.18.1 adds the file watcher).
+// Re-read the file when it changed: on focus, from the file watcher, or from the 5-second check.
 async function liveCheckDisk() {
-  if (!LIVE || LIVE.saving || LIVE.status === 'reconnect') return;
+  if (!LIVE || LIVE.saving || LIVE.merging || LIVE.status === 'reconnect') return;
   try {
     const file = await LIVE.handle.getFile();
     if (file.lastModified === LIVE.base.lastModified && file.size === LIVE.base.size) {
@@ -7909,7 +7974,131 @@ async function liveClose() {
   renderLiveUi(); renderSyncUi(); renderSyncBanner();
   toast('Plan closed. The workbook is unchanged.');
 }
-function liveStopWatch() {}   // 4.18.1
+// ── v4.18.1: live sync with Excel ──
+// The file watcher: Excel saves a new file and swaps it in, so the observer reports "disappeared" (sometimes
+// then "errored") and stops. Every report re-reads the file through the same handle and watches again
+// (spec 6.1, test 14). Without FileSystemObserver: a check on focus and every 5 seconds while visible.
+let LIVE_OBSERVER = null, LIVE_POLL = 0, LIVE_REWATCH = 0;
+function liveStartWatch() {
+  liveStopWatch();
+  if (!LIVE || !LIVE.handle) return;
+  if ('FileSystemObserver' in window) {
+    try {
+      LIVE_OBSERVER = new FileSystemObserver(records => {
+        if (!records.length) return;
+        liveStopWatch();
+        clearTimeout(LIVE_REWATCH);
+        LIVE_REWATCH = setTimeout(async () => { await liveCheckDisk(); if (LIVE) liveStartWatch(); }, 300);
+      });
+      LIVE_OBSERVER.observe(LIVE.handle).catch(e => { console.warn('Watch failed:', e); liveStartPoll(); });
+      return;
+    } catch (e) { console.warn('FileSystemObserver unavailable:', e); }
+  }
+  liveStartPoll();
+}
+function liveStartPoll() {
+  clearInterval(LIVE_POLL);
+  LIVE_POLL = setInterval(() => { if (document.visibilityState === 'visible') liveCheckDisk(); }, 5000);
+}
+function liveStopWatch() {
+  if (LIVE_OBSERVER) { try { LIVE_OBSERVER.disconnect(); } catch (_) {} LIVE_OBSERVER = null; }
+  clearInterval(LIVE_POLL); LIVE_POLL = 0;
+}
+
+// The three-way merge (spec 6.2). base: the rows as of Lanetrace's last read or write (DATA_ROWS). theirs: the
+// rows on disk now. mine: what Lanetrace shows, with edits not yet saved. Rows match by Row ID.
+// Returns { rows, conflicts, changed } where rows is the merged result (conflicts resolved as mine for now).
+function mergeThreeWay(base, theirs, mine) {
+  const B = new Map(base.map(r => [r._rowKey, r])), M = new Map(mine.map(r => [r._rowKey, r]));
+  const fieldsOf = (...rs) => [...new Set(rs.filter(Boolean).flatMap(ROW_FIELDS_OF))];
+  const sameRow = (a, b) => fieldsOf(a, b).every(f => sameVal(a[f], b[f]));
+  const conflicts = [], out = [];
+  let changed = 0;
+  for (const t of theirs) {
+    const b = B.get(t._rowKey), m = M.get(t._rowKey);
+    if (!b) { changed++; out.push(m && !m._isBase ? { ...t } : t); continue; }   // a new row from Excel
+    if (!sameRow(b, t)) changed++;
+    if (!m) {   // Lanetrace deleted it
+      if (!sameRow(b, t)) conflicts.push({ key: t._rowKey, kind: 'deleted-mine', title: t.Title, excel: t, mine: null });
+      continue;
+    }
+    const r = { ...t };
+    for (const f of fieldsOf(b, m, t)) {
+      const bv = b[f], mv = m[f], tv = t[f];
+      if (sameVal(mv, tv) || sameVal(bv, mv)) continue;   // nothing to do, or only Excel changed it: theirs
+      if (sameVal(bv, tv)) { r[f] = mv; continue; }       // only Lanetrace changed it: mine
+      conflicts.push({ key: t._rowKey, kind: 'field', field: f, title: m.Title || t.Title, excel: tv, mine: mv });
+      r[f] = mv;
+    }
+    out.push(r);
+  }
+  const inTheirs = new Set(theirs.map(r => r._rowKey));
+  for (const b of base) {
+    if (inTheirs.has(b._rowKey)) continue;
+    changed++;
+    const m = M.get(b._rowKey);
+    if (m && !sameRow(b, m)) {   // Excel deleted a row Lanetrace changed
+      conflicts.push({ key: b._rowKey, kind: 'deleted-excel', title: m.Title, excel: null, mine: m });
+      out.push({ ...m, _isBase: false });
+    }
+  }
+  for (const m of mine) if (!B.has(m._rowKey) && !inTheirs.has(m._rowKey)) out.push(m);   // rows added in Lanetrace
+  return { rows: out, conflicts, changed };
+}
+
+// One dialog for every conflict: each row and field with Excel's value and Lanetrace's. Nothing saves until it is
+// answered. Resolves with a Map key|field -> 'excel' | 'mine'.
+function askConflicts(conflicts, fileName) {
+  return new Promise(resolve => {
+    let back = document.getElementById('conflict-back');
+    if (!back) {
+      back = document.createElement('div'); back.id = 'conflict-back'; back.className = 'conflict-back'; back.hidden = true;
+      back.innerHTML = '<div id="conflict" role="dialog" aria-modal="true" aria-labelledby="conflict-title"><h2 id="conflict-title"></h2><p class="lead"></p><div class="list"></div><div class="acts"></div></div>';
+      document.body.appendChild(back);
+    }
+    const label = f => Object.keys(FRIENDLY_TO_INTERNAL).find(k => FRIENDLY_TO_INTERNAL[k] === f) || CUSTOM_COLUMNS.find(c => c.field === f)?.label || f;
+    const show = v => blankVal(v) ? '<i>(blank)</i>' : escapeHtml(String(v));
+    back.querySelector('h2').textContent = conflicts.length === 1 ? 'One change was made in both places' : `${conflicts.length} changes were made in both places`;
+    back.querySelector('.lead').innerHTML = `<b>${escapeHtml(fileName)}</b> changed in Excel while Lanetrace had unsaved edits to the same ${conflicts.length === 1 ? 'cell' : 'cells'}. Choose which to keep. Nothing is saved until you choose.`;
+    back.querySelector('.list').innerHTML = conflicts.map((c, i) => {
+      const what = c.kind === 'field' ? escapeHtml(label(c.field))
+        : c.kind === 'deleted-mine' ? 'Deleted in Lanetrace, changed in Excel' : 'Deleted in Excel, changed in Lanetrace';
+      const ex = c.kind === 'field' ? show(c.excel) : c.kind === 'deleted-excel' ? '<i>deleted</i>' : 'changed row';
+      const mi = c.kind === 'field' ? show(c.mine) : c.kind === 'deleted-mine' ? '<i>deleted</i>' : 'changed row';
+      return `<fieldset class="cf"><legend><b>${escapeHtml(c.title || '(no title)')}</b> · ${what}</legend>` +
+        `<label><input type="radio" name="cf${i}" value="excel"> Excel's: ${ex}</label>` +
+        `<label><input type="radio" name="cf${i}" value="mine" checked> Lanetrace's: ${mi}</label></fieldset>`;
+    }).join('');
+    const acts = back.querySelector('.acts');
+    acts.innerHTML = '<button type="button" class="sp-btn" data-a="excel">Keep Excel\'s</button><button type="button" class="sp-btn" data-a="mine">Keep all mine</button><button type="button" class="sp-btn primary" data-a="pick">Keep my choices</button>';
+    const keyOf = c => c.key + '|' + (c.field || '');
+    acts.onclick = ev => {
+      const b = ev.target.closest('button[data-a]'); if (!b) return;
+      const out = new Map();
+      conflicts.forEach((c, i) => {
+        const pick = b.dataset.a === 'pick' ? back.querySelector(`input[name="cf${i}"]:checked`).value : b.dataset.a;
+        out.set(keyOf(c), pick);
+      });
+      back.hidden = true;
+      resolve(out);
+    };
+    back.hidden = false;
+    acts.querySelector('.primary').focus();
+  });
+}
+function applyConflictChoices(rows, conflicts, choices) {
+  let out = rows.slice();
+  for (const c of conflicts) {
+    const pick = choices.get(c.key + '|' + (c.field || ''));
+    if (pick !== 'excel') continue;
+    if (c.kind === 'field') out = out.map(r => r._rowKey === c.key ? { ...r, [c.field]: c.excel } : r);
+    else if (c.kind === 'deleted-excel') out = out.filter(r => r._rowKey !== c.key);
+    else if (c.kind === 'deleted-mine') {   // bring Excel's row back where it is in the file
+      out.push(c.excel);
+    }
+  }
+  return out;
+}
 
 // At startup: reopen the last live workbook. Without read permission, a bar asks to reconnect.
 async function liveBoot() {
@@ -7937,7 +8126,7 @@ async function liveReconnect() {
   await liveOpenHandle(handle, { fromBoot: true });
 }
 
-const LIVE_LABELS = { live: 'Live', saving: 'Saving…', unsaved: 'Unsaved changes', 'needs-permission': 'Not saved yet',
+const LIVE_LABELS = { live: 'Live', saving: 'Saving…', unsaved: 'Unsaved changes', 'needs-permission': 'Not saved yet', conflict: 'Choose which to keep',
   waiting: 'Waiting for Excel', readonly: 'Read-only', reconnect: 'Reconnect', error: 'Not saved' };
 function renderLiveUi() {
   const st = document.getElementById('live-status');
@@ -7946,7 +8135,7 @@ function renderLiveUi() {
   const acts = document.getElementById('sp-live-actions');
   if (!st || !bar || !box || !acts) return;
   const s = LIVE ? LIVE.status : '';
-  const cls = { live: 'ok', saving: 'ok', unsaved: 'warn', 'needs-permission': 'warn', waiting: 'warn', readonly: 'off', reconnect: 'warn', error: 'bad' }[s] || 'off';
+  const cls = { conflict: 'warn', live: 'ok', saving: 'ok', unsaved: 'warn', 'needs-permission': 'warn', waiting: 'warn', readonly: 'off', reconnect: 'warn', error: 'bad' }[s] || 'off';
   // header: file name and state
   if (LIVE && s !== 'reconnect') {
     st.hidden = false;

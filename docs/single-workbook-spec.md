@@ -330,3 +330,18 @@ Results, 2026-11-18: **59 of 59 checks passed** (`tests/single-workbook/test_pha
 | Page errors | None in any test |
 
 Not covered here: the real Edge prompt and Excel's real lock (manual test 12 covers both), OneDrive (test 11), Excel on Mac (test 10b).
+
+### 16.3 Phase 2 (4.18.1): live
+
+What changes:
+- The file watcher: `FileSystemObserver` on the workbook's handle. Every report (Excel's swap shows as `disappeared`) stops the watch, re-reads the file after 300 ms through the same handle and watches again. Without `FileSystemObserver`, Lanetrace checks every 5 seconds while the tab is visible, and on focus. Lanetrace's own saves are ignored by comparing `lastModified` and size with the values recorded after writing.
+- The three-way merge (6.2) replaces 4.18.0's "the file's rows, with Lanetrace's edits on top". Base is the rows as of the last read or write, kept in memory. A cell changed on one side takes that side; the same change on both is fine; different values on both are a conflict. Rows deleted on one side and changed on the other are conflicts too. New rows from Excel are added.
+- One dialog lists every conflict (row, field, Excel's value, Lanetrace's value), with a choice per item and **Keep Excel's**, **Keep all mine** and **Keep my choices**. Nothing saves while it is open; the header says "Choose which to keep".
+- At startup, edits left unsaved from an earlier visit are checked against the row fingerprints in the `Lanetrace` sheet: a row Excel changed since Lanetrace last saved, where the same field differs, goes to the same dialog.
+- Undo steps hold only Lanetrace's own edits, so after a merge they apply to Excel's new rows as they are, and undo never reverts a change made in Excel.
+
+Checks (`tests/single-workbook/test_phase2.py`): an outside save shows within 2 seconds; an Excel-style swap (write a new file, delete the old one, move the new one into place) and a second swap after it are both seen; Lanetrace's own save is not reported; different cells changed on each side both land with no prompt; the same cell changed on both sides gives one prompt and nothing is written until it is answered, for both answers; a rename in Excel keeps the row's Row ID, place, Shown state and Lanetrace's edit; deletes on either side; the 5-second check without the watcher; the startup check; no page errors.
+
+Results, 2026-11-18: **30 of 30 checks passed**, and phase 1's 59 checks still pass on 4.18.1. One bug found and fixed on the way: when a merge took Excel's values for every pending edit, the header stayed on "Waiting for Excel" with nothing left to save.
+
+Not covered: real Excel saves into a real folder while Edge watches (spec 14 tested the observer with Excel by hand, before this code existed), OneDrive's own swaps (test 11), and two people editing at once (a non-goal).

@@ -18,7 +18,10 @@ def open_live(page, name, data):
     }""", name)
 
 def wait_saved(page, timeout=8000):
-    page.wait_for_function("LIVE && !LIVE.saving && LIVE.status === 'live' && !liveDirty()", timeout=timeout)
+    try: page.wait_for_function("LIVE && !LIVE.saving && LIVE.status === 'live' && !liveDirty()", timeout=timeout)
+    except Exception:
+        print('   wait_saved timed out:', page.evaluate("LIVE && [LIVE.status, LIVE.message, liveDirty(), JSON.stringify(SETTINGS.dataOverlay).slice(0, 300), JSON.stringify(SETTINGS.addedItems).slice(0, 300), SETTINGS.deletedKeys, SETTINGS.rowOrder]"))
+        raise
 
 def last_toasts(page):
     return page.evaluate("window.__toasts || []")
