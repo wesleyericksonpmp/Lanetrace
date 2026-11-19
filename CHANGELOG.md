@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.19.0] - 2026-11-19
+
+The "Refined tool" restyle, stacked on the one-workbook release.
+
+### Changed
+- New look for the app chrome ("Refined tool", see DESIGN.md). The design tokens (type scale, spacing, radius, shadows, derived surface colors) live in one `:root` block with a dark set. The header is sticky and translucent. Buttons, inputs and selects are 32px with 6px corners and a focus ring. View switches are segmented controls. Cards, menus and dialogs have rounded corners and soft elevation. The data grid has 40px rows and a tinted header. Field labels are sentence case.
+- The Corporate pack uses zinc neutrals and a charcoal date scale in the app. Exports keep the previous Corporate colors (new `exportLight` pack field), so PNG, SVG and PowerPoint output is unchanged.
+- Every theme pack picks up the new look. The new surface tokens are mixed from each pack's own colors.
+- The 4.18 additions (plan workbook header state, conflict dialog, live-sync bars) use the same tokens.
+
 ## [4.18.1] - 2026-11-18
 
 Live sync with Excel (docs/single-workbook-spec.md, 6 and 16.3).
