@@ -500,6 +500,15 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 .live-status.bad .dot { background:var(--red) }
 .live-status .nm { font-weight:600; color:var(--ink, inherit); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px }
 .live-status .sp-link { font-size:12px }
+/* v4.19.2: Open plan always in the header; with a plan open, the file name opens a menu */
+.live-status .hdr-open { height:26px; padding:0 10px; font-size:12px }
+.live-status .nm-btn { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:360px; height:26px; padding:0 8px;
+  border:1px solid transparent; border-radius:var(--r-xs); background:none; color:inherit; font:inherit; cursor:pointer }
+.live-status .nm-btn:hover, .live-status .nm-btn[aria-expanded="true"] { border-color:var(--border); background:var(--hover) }
+.live-status .nm-btn .lb { white-space:nowrap }
+.live-status .nm-btn .chev { font-size:10px; opacity:.7 }
+.sp-older > summary { cursor:pointer; font-size:12px; color:var(--muted); padding:4px 0; list-style-position:inside }
+.sp-older[open] > summary { margin-bottom:6px }
 #sp-live-status .ts { display:block; font-size:11px; margin-top:2px }
 #sync-banner-folder:empty { display:none }
 #sync-banner-folder { display:block; font-size:12px; margin-top:2px }
@@ -955,6 +964,14 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
     <button class="icon-btn icon-only" id="more-btn" aria-label="More" aria-haspopup="menu" title="Help and theme">⋯</button>
   </div>
 </header>
+<div id="live-menu" class="context-menu" role="menu" aria-label="Plan workbook">
+  <button data-act="save" role="menuitem">Save to this workbook</button>
+  <button data-act="reconnect" role="menuitem">Reconnect</button>
+  <button data-act="open" role="menuitem">Open another plan…</button>
+  <button data-act="copy" role="menuitem">Download a copy</button>
+  <hr>
+  <button data-act="close" role="menuitem">Close plan</button>
+</div>
 <div id="more-menu" class="context-menu" role="menu">
   <button data-act="help" role="menuitem">Help and shortcuts</button>
   <button data-act="theme" role="menuitem" id="more-theme">Dark theme</button>
@@ -1202,7 +1219,8 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
       </div>
     </div>
 
-    <div class="sp-section" id="sp-sync-section">
+    <details class="sp-section sp-older" id="sp-sync-section">
+      <summary>Older: sync folder (Lanetrace 4.17 and earlier)</summary>
       <div class="sp-lbl">Sync folder</div>
       <div class="sync-status" id="sp-sync-status">
         <span class="dot"></span>
@@ -1210,14 +1228,13 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
       </div>
       <div class="sp-row" style="gap:6px;flex-wrap:wrap" id="sp-sync-actions"></div>
       <div class="sp-hint" id="sp-sync-hint">
-        Pick a folder (OneDrive, network share, etc.) to autosave your setup as
-        <span style="font-family:ui-monospace,Consolas,monospace">program-timeline.state.json</span>
-        and your rows as
+        Lanetrace 4.17 and earlier kept a plan as two files in a linked folder,
+        <span style="font-family:ui-monospace,Consolas,monospace">program-timeline.state.json</span> and
         <span style="font-family:ui-monospace,Consolas,monospace">program-timeline.data.xlsx</span>.
-        Opened from a web address, it reopens on the next visit in Edge or Chrome once you choose Allow on every visit. Opened as a file, the browser asks again each session: click Reconnect.
-        Putting the HTML and an Excel file in the same folder is not enough: link the folder here, or load the Excel file again each time.
+        Open plan replaces it: the workbook alone is the plan. If you still have a sync folder, link it here, then use Save as one workbook.
+        Opened as a file, Lanetrace can't see the files beside it, so pick your workbook with Open plan.
       </div>
-    </div>
+    </details>
 
     <div class="sp-section">
       <div class="sp-lbl">Data source</div>
@@ -1662,13 +1679,15 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
         <summary>Open and save a plan</summary>
         <div class="hb">
           <ul>
-            <li><b>Open plan</b> (Settings, Data &amp; sync, or drop the workbook on the page) keeps your Excel workbook as the plan. It needs Edge or Chrome</li>
+            <li><b>Open plan</b> (at the top of the page, in Settings, Data &amp; sync, or drop the workbook on the page) keeps your Excel workbook as the plan. It needs Edge or Chrome</li>
+            <li>With a plan open, click its file name at the top for Save to this workbook, Open another plan, Download a copy and Close plan</li>
+            <li>Each copy of lanetrace.html remembers its own workbook, so copies in different folders don't open each other's plan</li>
             <li>The first save asks the browser for permission: click <b>Save to this workbook</b> under the title, then <b>Save changes</b>. After that, edits save into the workbook about a second after you stop typing. Ctrl+S saves now</li>
             <li>Saves made in Excel show in Lanetrace within a couple of seconds. If you and Excel changed the same cell, Lanetrace asks which to keep before it saves anything</li>
             <li>While Excel has the workbook open, the header says <b>Waiting for Excel</b>. Your edits are kept and save once Excel closes the file</li>
             <li>The look of the timeline (title, colors, blackouts, layout) saves inside the workbook, on a hidden sheet named Lanetrace. Send the one workbook and the timeline opens the same anywhere. Your formatting, other sheets and formulas stay as they are; a cell that is a formula is changed in Excel, not here</li>
             <li>Rows are matched by Row ID. Blank or repeated Row IDs get the next free number when Lanetrace saves</li>
-            <li>A plan kept in a sync folder (<em>program-timeline.state.json</em> and <em>program-timeline.data.xlsx</em>) still works. <b>Save as one workbook</b> turns it into one file; the folder files stay where they are</li>
+            <li>A plan kept in a sync folder (<em>program-timeline.state.json</em> and <em>program-timeline.data.xlsx</em>) still works. <b>Save as one workbook</b> turns it into one file; the folder files stay where they are. Its settings are under Older: sync folder</li>
             <li>Without file access (Firefox, Safari, or a blocked work browser), <b>Save as one workbook</b> or <b>Download a copy</b> downloads the same workbook with your edits and settings inside</li>
           </ul>
         </div>
@@ -2440,7 +2459,7 @@ const LAYOUT = {
 };
 
 // ── settings (persisted) ─────────────────────────────────────────────────
-const PREVIEW_VERSION = 'v4.19.1';
+const PREVIEW_VERSION = 'v4.19.2';
 const SETTINGS_DEFAULTS = {
   theme: 'auto',
   themePack: 'corporate-blue',
@@ -2587,14 +2606,19 @@ function packLanes(packKey) {
 }
 
 // SETTINGS loads here, after THEME_PACKS exists, because loadSettings validates the saved pack name.
-const LS_SETTINGS_KEY = 'lanetrace-settings';   // v4.13: was 'ptl-settings', shared with older builds
+// v4.19.2: each copy of lanetrace.html keeps its own settings, edits and plan workbook. Opened as files, every copy
+// shares one browser storage, so a second folder's copy used to reopen the first folder's workbook.
+const PAGE_KEY = location.pathname;
+const LS_SETTINGS_KEY = 'lanetrace-settings:' + PAGE_KEY;
+const LIVE_KEY = 'live-file:' + PAGE_KEY;
 let SETTINGS = loadSettings();
 
 function loadSettings() {
   try {
-    // v4.13: Lanetrace's own key. Settings saved under the old shared key move over once.
+    // This copy's key. On its first visit, settings saved under the shared keys of 4.19.1 and earlier
+    // ('lanetrace-settings', before 4.13 'ptl-settings') move over once and stay for other copies.
     let raw = localStorage.getItem(LS_SETTINGS_KEY);
-    if (raw == null) { raw = localStorage.getItem('ptl-settings'); if (raw != null) try { localStorage.setItem(LS_SETTINGS_KEY, raw); } catch (_) {} }
+    if (raw == null) { raw = localStorage.getItem('lanetrace-settings') ?? localStorage.getItem('ptl-settings'); if (raw != null) try { localStorage.setItem(LS_SETTINGS_KEY, raw); } catch (_) {} }
     if (!raw) return structuredClone(SETTINGS_DEFAULTS);
     const parsed = JSON.parse(raw);
     // v4.13: before the three-way setting, 'rows' still sent items with a Strip Row above. Keep how saved timelines look.
@@ -5812,7 +5836,7 @@ async function handleFile(file, opts = {}) {
     if (!opts.fromSyncFolder && !opts.fromBoot && !opts.keepEdits) await confirmEditsForNewFile(rows, file.name);
     if (!live && LIVE && !opts.fromSyncFolder) {   // a plain import replaces the live plan
       clearTimeout(LIVE_TIMER); clearTimeout(LIVE_RETRY); liveStopWatch(); LIVE = null; SYNC_PAUSED = false;
-      try { await idbDel('live-file'); } catch (_) {}
+      try { await idbDel(LIVE_KEY); } catch (_) {}
     }
     DATA_ROWS = rows;
     CURRENT_WB = wb ? { bytes: wb.bytes, name: file.name } : null;
@@ -7038,7 +7062,7 @@ document.getElementById('sp-reset-data').addEventListener('click', async () => {
   if (LIVE) {   // v4.18: the sample must never save into the plan's workbook
     if (!await askConfirm('Close the plan and show the sample?', `${LIVE.name} stays as it is. Open it again with Open plan.`, 'Show the sample')) return;
     clearTimeout(LIVE_TIMER); clearTimeout(LIVE_RETRY); liveStopWatch(); LIVE = null; SYNC_PAUSED = false;
-    try { await idbDel('live-file'); } catch (_) {}
+    try { await idbDel(LIVE_KEY); } catch (_) {}
     renderLiveUi();
   }
   CURRENT_WB = null;
@@ -7139,9 +7163,11 @@ function renderSyncUi() {
     box.classList.remove('linked','pending');
     box.querySelector('.text').textContent = 'Paused while a plan workbook is open';
     box.title = 'Close plan to use the sync folder again';
-    acts.innerHTML = '';
+    acts.innerHTML = `<button class="sp-btn" id="btn-sync-close-plan">Close plan to use it</button>`;
+    document.getElementById('btn-sync-close-plan').addEventListener('click', liveClose);
     return;
   }
+  if (SYNC_STATUS.linked) document.getElementById('sp-sync-section').open = true;   // v4.19.2: closed unless a folder is linked
   if (!SYNC_STATUS.linked) {
     box.classList.remove('linked','pending');
     box.querySelector('.text').textContent = 'Not linked · settings save locally only';
@@ -7185,7 +7211,7 @@ async function fsQueryMode(handle) {
 async function fsBoot() {
   if (!FS_SUPPORTED) return;
   try {
-    if (LIVE_SUPPORTED && await idbGet('live-file')) { SYNC_PAUSED = true; return; }   // v4.18: the workbook is the plan
+    if (LIVE_SUPPORTED && await idbGet(LIVE_KEY)) { SYNC_PAUSED = true; return; }   // v4.18: the workbook is the plan
     const handle = await idbGet('sync-dir');
     if (!handle) return;
     SYNC_DIR = handle;
@@ -7777,7 +7803,7 @@ async function liveAttach(handle, file, loaded, opts = {}) {
   }
   if (SYNC_DIR) { SYNC_DIR = null; SYNC_STATUS.linked = false; SYNC_STATUS.needsPermission = false; }
   SYNC_PAUSED = true;
-  try { await idbSet('live-file', handle); } catch (_) {}
+  try { await idbSet(LIVE_KEY, handle); } catch (_) {}
   const perm = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
   if (!LIVE.readOnly && perm !== 'granted') LIVE.status = liveDirty() || !LIVE.hasSheet ? 'needs-permission' : 'live';
   renderLiveUi(); renderSyncUi(); renderSyncBanner();
@@ -8057,7 +8083,7 @@ async function liveClose() {
   liveStopWatch();
   LIVE = null;
   SYNC_PAUSED = false;
-  try { await idbDel('live-file'); } catch (_) {}
+  try { await idbDel(LIVE_KEY); } catch (_) {}
   await fsBoot();   // the sync folder, if one is linked, takes over again
   applySettings(); syncSettingsUi(); render();
   renderLiveUi(); renderSyncUi(); renderSyncBanner();
@@ -8193,7 +8219,7 @@ function applyConflictChoices(rows, conflicts, choices) {
 async function liveBoot() {
   if (!LIVE_SUPPORTED) return;
   let handle = null;
-  try { handle = await idbGet('live-file'); } catch (_) {}
+  try { handle = await idbGet(LIVE_KEY); } catch (_) {}
   if (!handle) return;
   SYNC_PAUSED = true;
   const read = await handle.queryPermission({ mode: 'read' }).catch(() => 'prompt');
@@ -8217,6 +8243,22 @@ async function liveReconnect() {
 
 const LIVE_LABELS = { live: 'Live', saving: 'Saving…', unsaved: 'Unsaved changes', 'needs-permission': 'Not saved yet', conflict: 'Choose which to keep',
   waiting: 'Waiting for Excel', readonly: 'Read-only', reconnect: 'Reconnect', error: 'Not saved' };
+function openLiveMenu(btn) {
+  const menu = document.getElementById('live-menu');
+  if (menu.classList.contains('on')) { menu.classList.remove('on'); btn.setAttribute('aria-expanded', 'false'); return; }
+  const rc = LIVE.status === 'reconnect';
+  menu.querySelector('[data-act="save"]').hidden = rc || LIVE.readOnly;
+  menu.querySelector('[data-act="reconnect"]').hidden = !rc;
+  menu.querySelector('[data-act="copy"]').hidden = rc;
+  const close0 = openUnder(btn, menu);
+  const close = () => { close0(); btn.setAttribute('aria-expanded', 'false'); };
+  btn.setAttribute('aria-expanded', 'true');
+  menu.querySelector('button:not([hidden])').focus();
+  menu.onclick = e => {
+    const a = e.target.closest('[data-act]'); if (!a) return; close();
+    ({ save: () => liveSave({ gesture: true }), reconnect: liveReconnect, open: livePick, copy: liveDownloadCopy, close: liveClose })[a.dataset.act]();
+  };
+}
 function renderLiveUi() {
   const st = document.getElementById('live-status');
   const bar = document.getElementById('live-banner');
@@ -8225,18 +8267,25 @@ function renderLiveUi() {
   if (!st || !bar || !box || !acts) return;
   const s = LIVE ? LIVE.status : '';
   const cls = { conflict: 'warn', live: 'ok', saving: 'ok', unsaved: 'warn', 'needs-permission': 'warn', waiting: 'warn', readonly: 'off', reconnect: 'warn', error: 'bad' }[s] || 'off';
-  // header: file name and state
-  if (LIVE && s !== 'reconnect') {
-    st.hidden = false;
+  // header: Open plan with no plan open (v4.19.2), else the file name and state, which opens the plan menu
+  st.hidden = false;
+  if (!LIVE) {
+    st.className = 'live-status';
+    st.innerHTML = '<button type="button" class="sp-btn primary hdr-open" id="live-open-btn" title="Open your plan workbook (.xlsx)">Open plan</button>';
+    st.title = '';
+    document.getElementById('live-open-btn').addEventListener('click', livePick);
+  } else {
     st.className = 'live-status ' + cls;
     const needsClick = s === 'needs-permission' || s === 'unsaved' && !LIVE.lastSaved && !LIVE.hasSheet || s === 'error';
-    st.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="nm" title="${escapeHtml(LIVE.name)}">${escapeHtml(LIVE.name)}</span>` +
-      `<span class="lb">· ${escapeHtml(LIVE_LABELS[s] || s)}</span>` +
+    st.innerHTML = `<button type="button" class="nm-btn" id="live-file-btn" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(LIVE.name)}">` +
+      `<span class="dot" aria-hidden="true"></span><span class="nm">${escapeHtml(LIVE.name)}</span>` +
+      `<span class="lb">· ${escapeHtml(LIVE_LABELS[s] || s)}</span><span class="chev" aria-hidden="true">▾</span></button>` +
       (needsClick && !LIVE.readOnly ? ' <button type="button" class="sp-link" id="live-save-btn">Save to this workbook</button>' : '');
     st.title = LIVE.message || (s === 'live' && LIVE.lastSaved ? `Saved ${new Date(LIVE.lastSaved).toLocaleTimeString()}` : '');
     const b = document.getElementById('live-save-btn');
     if (b) b.addEventListener('click', () => liveSave({ gesture: true }));
-  } else { st.hidden = true; st.innerHTML = ''; }
+    document.getElementById('live-file-btn').addEventListener('click', ev => openLiveMenu(ev.currentTarget));
+  }
   // the bar: reconnect, or a sync folder plan that can become one workbook
   const msg = document.getElementById('live-banner-msg'), go = document.getElementById('live-banner-go'), alt = document.getElementById('live-banner-alt');
   let show = false;

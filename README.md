@@ -6,7 +6,7 @@ One HTML file. Excel in, steering-committee visuals out. No server, no login, no
 
 Lanetrace turns a spreadsheet into a swimlane timeline for a project, program or portfolio. It runs in any modern browser, and your data never leaves it.
 
-**Version 4.19.1.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
+**Version 4.19.2.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
 
 ![The Lanetrace timeline for the Community Hospital EHR Go-Live sample: five swimlanes, a holiday change freeze band, phases, tasks and milestones across fourteen months](assets/screenshots/timeline.png)
 
@@ -64,7 +64,7 @@ It takes cues from Office Timeline (now Lucen), Microsoft Project, Microsoft Pla
 4. To load your own data:
    - Click **Settings** > **Download template** to get the Excel template (a copy is also in [examples/](examples/))
    - Fill in your data. The template's Instructions sheet explains every column
-   - Drag-drop the workbook onto the app, or click **Open plan** in **Settings → Data & sync**. A CSV with the same headers works too
+   - Click **Open plan** at the top of the page, or drag-drop the workbook onto the app. A CSV with the same headers works too
    - A Planner or Smartsheet export loads as it is. Any other spreadsheet opens Match the columns
 
 ### One workbook (4.18)
@@ -76,7 +76,9 @@ In Edge or Chrome, a workbook you open or drop stays linked: it is the plan, and
 - While Excel has the workbook open, Lanetrace waits and saves once Excel closes it
 - Only the plan's cells change. Your formatting, other sheets and formulas stay. The title, colors, blackouts and layout save on a very hidden sheet named `Lanetrace`, so the workbook alone opens as the finished timeline
 - Rows are matched by Row ID, so renaming an item in Excel keeps its place and edits
-- A plan kept in a sync folder (`program-timeline.state.json` plus `program-timeline.data.xlsx`) still works, and **Save as one workbook** turns it into one file
+- With a plan open, click its file name at the top for Save, Open another plan, Download a copy and Close plan
+- Each copy of `lanetrace.html` remembers its own workbook. Two copies in different folders no longer reopen each other's plan
+- A plan kept in a sync folder (`program-timeline.state.json` plus `program-timeline.data.xlsx`) still works, and **Save as one workbook** turns it into one file. The sync folder settings sit under **Older: sync folder** in **Settings → Data & sync**
 - In Firefox and Safari, open the workbook as usual; **Save as one workbook** downloads the same workbook with your edits and settings inside, under the same name
 
 ## Features

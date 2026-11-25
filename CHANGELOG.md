@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.19.2] - 2026-11-25
+
+Fixes from the first work test of the one-workbook build.
+
+### Fixed
+- **Each copy of lanetrace.html keeps its own plan.** Opened as files, every copy shares one browser storage, so a copy in a second folder reopened the first folder's workbook. With the same file name in both folders, the header said Live while showing the other folder's file, and changes made in Excel or by Copilot seemed to vanish. The remembered workbook, settings and unsaved edits are now kept per copy. On its first visit, a copy takes over the settings saved by 4.19.1 and earlier, once
+
+### Changed
+- **Open plan is always at the top of the page.** With no plan open, the header shows Open plan. With a plan open, click its file name for Save to this workbook, Open another plan, Download a copy and Close plan
+- The sync folder moved into a closed **Older: sync folder** section in Settings > Data & sync. It opens when a folder is linked, offers Close plan to use it while a workbook is open, and no longer says to link the folder beside the HTML
+
 ## [4.19.1] - 2026-11-25
 
 Finishes the item form polish, after an accessibility review (WCAG 2.1 AA) and a design review.
