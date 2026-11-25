@@ -105,7 +105,17 @@ The Notes field supports basic Markdown:
 2. Second item
 
 `inline code`
+
+~~strikethrough~~
+
+> A quote
+
+[Link text](https://example.com)
+
+---
 ```
+
+The Notes toolbar in the item form writes all of these. Ctrl+K in Notes adds a link. The Preview button (eye icon) shows the notes formatted, with links you can click. Notes are stored as plain Markdown text, so Excel and Copilot edits keep working.
 
 ## Character Limits
 

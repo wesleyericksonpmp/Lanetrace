@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.19.1] - 2026-11-25
+
+Finishes the item form polish, after an accessibility review (WCAG 2.1 AA) and a design review.
+
+### Added
+- **Description grows with its text**, from 2 lines up to about 8, then scrolls. Updates grows from 2 to 6 lines. Before, Description showed two lines and cut the third in half
+- **Expand description**, the same button Notes has, at the right of the Description label. Only one field is expanded at a time, and Escape shrinks it before it closes the form
+- **A fuller Notes toolbar**, matching Prompt Picker: strikethrough, quote, inline code, link and horizontal line join text style, bold, italic and the lists. Bullet, numbered and quote now apply to every selected line
+- **Links in Notes.** The link button and Ctrl+K in Notes wrap the selection as a Markdown link and select the address, so a paste fills it in. Ctrl+K anywhere else still opens the command palette. This brings back the link button removed in 4.13.0
+- **Notes Preview** (eye icon). It shows the notes formatted, with links that open in a new tab, so links in notes can be clicked at last. Notes stay plain Markdown in the workbook
+- Tooltips and Preview draw `~~strikethrough~~`, `> quotes` and `---` lines
+
+### Fixed
+- Tab and Shift+Tab stay inside the item form, and the form is announced as modal to screen readers
+- Form field borders reach 3:1 contrast in every pack, light and dark (new `--input-border` token). They were 1.27:1
+- Toolbar and expand buttons are 32x32 and have accessible names
+- The Depends on box no longer shrinks to 26px wide
+- The Health dropdown no longer sticks out past the form edge, and the Schedule row wraps to two rows on a phone
+- A toast no longer covers Duplicate and Cancel: an earlier toast closes when the form opens, and a toast shown while the form is open sits above its buttons
+
 ## [4.19.0] - 2026-11-19
 
 The "Refined tool" restyle, stacked on the one-workbook release.

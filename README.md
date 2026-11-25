@@ -6,7 +6,7 @@ One HTML file. Excel in, steering-committee visuals out. No server, no login, no
 
 Lanetrace turns a spreadsheet into a swimlane timeline for a project, program or portfolio. It runs in any modern browser, and your data never leaves it.
 
-**Version 4.19.0.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
+**Version 4.19.1.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
 
 ![The Lanetrace timeline for the Community Hospital EHR Go-Live sample: five swimlanes, a holiday change freeze band, phases, tasks and milestones across fourteen months](assets/screenshots/timeline.png)
 
@@ -102,7 +102,7 @@ In Edge or Chrome, a workbook you open or drop stays linked: it is the plan, and
 - Data checks flag unreadable dates and missing fields
 - Depends on column: list the Row IDs that must finish first. Lanetrace flags items that start before a predecessor finishes, unknown IDs and loops, and the status update names work waiting on late items
 
-**The item form.** Title, description, type, owner and swimlane first, then schedule, dependencies, Markdown notes, a running Updates log and appearance options. Each update is saved with its date and time, newest first.
+**The item form.** Title, description, type, owner and swimlane first, then schedule, dependencies, Markdown notes, a running Updates log and appearance options. Each update is saved with its date and time, newest first. Description grows with its text, and Description and Notes each have an Expand button. The Notes toolbar covers bold, italic, strikethrough, lists, quotes, code, links (Ctrl+K) and a horizontal line, and Preview shows the notes formatted with clickable links.
 
 ![The item form open on Inpatient build, marked At Risk, with one update](assets/screenshots/item-form.png)
 

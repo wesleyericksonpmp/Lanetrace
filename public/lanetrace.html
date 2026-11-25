@@ -24,6 +24,8 @@
   --r-xs:4px; --r-sm:6px; --r-md:8px; --r-lg:10px; --r-xl:12px;
   --text-2:color-mix(in srgb, var(--text) 80%, var(--muted));
   --border-strong:color-mix(in srgb, var(--text) 14%, var(--border));
+  /* v4.19.1: form field edges reach 3:1 against the card (WCAG 1.4.11) in every pack, light and dark */
+  --input-border:color-mix(in srgb, var(--text) 50%, var(--card));
   --hover:color-mix(in srgb, var(--text) 4.5%, var(--card));
   --seg-bg:color-mix(in srgb, var(--text) 5.5%, var(--bg));
   --th-bg:color-mix(in srgb, var(--text) 2%, var(--card));
@@ -575,36 +577,56 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 #modal-body { padding:16px 20px; overflow-y:auto; display:flex; flex-direction:column; gap:12px }
 .field { display:flex; flex-direction:column; gap:4px }
 .field label { font-size:12px; font-weight:600; color:var(--text-2) }
-.field input, .field select, .field textarea { font:inherit; padding:8px 10px; border:1px solid var(--border);
+.field input, .field select, .field textarea { font:inherit; padding:8px 10px; border:1px solid var(--input-border);
   border-radius:var(--r-sm); background:var(--card); color:var(--text); outline:none;
   transition:border-color .12s, box-shadow .12s }
-.field input:hover, .field select:hover, .field textarea:hover { border-color:var(--border-strong) }
+.field input:hover, .field select:hover, .field textarea:hover { border-color:color-mix(in srgb, var(--text) 70%, var(--card)) }
 .field input:focus, .field select:focus, .field textarea:focus { border-color:var(--blue); box-shadow:0 0 0 3px var(--ring) }
 .field textarea { min-height:70px; resize:vertical; font-family:inherit }
 #f-desc, #f-update { min-height:52px }
-/* v4.16: Expand notes, and the Updates log under its box */
-.edit-toolbar .notes-expand { margin-left:auto }
-.edit-toolbar .notes-expand[aria-pressed="true"] { background:var(--card); border-color:var(--border); color:var(--text) }
-#modal.notes-wide { width:min(960px, calc(100vw - 32px)) }
-#modal.notes-wide #f-notes { min-height:max(240px, calc(100vh - 360px)) }
+/* v4.19.1: a label with a button at its right end (Expand description) */
+.label-row { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.field-expand { width:32px; height:32px; margin:-8px -4px -8px 0; padding:0; border:1px solid transparent; border-radius:var(--r-sm);
+  background:transparent; color:var(--muted); cursor:pointer; display:inline-flex; align-items:center; justify-content:center }
+.field-expand:hover, .field-expand[aria-pressed="true"] { background:var(--hover); border-color:var(--border); color:var(--text) }
+.field-expand svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2 }
+/* v4.16: Expand notes, and the Updates log under its box. v4.19.1: Description expands the same way */
+.edit-toolbar .notes-preview-btn { margin-left:auto }
+.edit-toolbar .notes-expand[aria-pressed="true"], .edit-toolbar .notes-preview-btn[aria-pressed="true"] { background:var(--card); border-color:var(--input-border); color:var(--text) }
+#modal.notes-wide, #modal.desc-wide { width:min(960px, calc(100vw - 32px)) }
+#modal.notes-wide #f-notes, #modal.notes-wide #notes-preview,
+#modal.desc-wide #f-desc { min-height:max(240px, calc(100vh - 360px)) }
+/* v4.19.1: Notes Preview, the Markdown drawn with clickable links */
+.notes-preview { min-height:70px; max-height:420px; overflow:auto; padding:8px 10px; border:1px solid var(--input-border);
+  border-radius:0 0 var(--r-sm) var(--r-sm); background:var(--card); color:var(--text); font-size:13px; line-height:1.5; overflow-wrap:anywhere }
+.notes-preview:focus-visible { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--ring) }
+.notes-preview:empty::before { content:'Nothing to preview yet'; color:var(--muted) }
+.md h1 { font-size:16px; margin:4px 0 } .md h2 { font-size:14.5px; margin:4px 0 } .md h3 { font-size:13.5px; margin:4px 0 }
+.notes-preview p { margin:0 0 6px } .notes-preview ul, .notes-preview ol { margin:4px 0 6px 20px }
+.md a { color:var(--blue); text-decoration:underline } .md del { opacity:.75 }
+.md code { background:var(--band); padding:1px 4px; border-radius:3px; font-family:ui-monospace,Consolas,monospace; font-size:.92em }
+.md blockquote { border-left:3px solid var(--input-border); padding-left:8px; color:var(--text-2); margin:2px 0 }
+.md hr { border:0; border-top:1px solid var(--input-border); margin:6px 0 }
 .f-updates { list-style:none; margin:4px 0 0; padding:0; max-height:220px; overflow-y:auto; border-top:1px solid var(--border) }
 .f-updates li { padding:6px 0; border-bottom:1px solid var(--border); font-size:13px }
 .f-updates .f-upd-when { display:block; font-size:11px; color:var(--muted); margin-bottom:2px }
 .f-updates .md p { margin:0 }
 /* editing toolbar (v4.3.2 - Markdown formatting) */
-.edit-toolbar { display:flex; gap:2px; padding:4px; background:var(--bg); border:1px solid var(--border);
+.edit-toolbar { display:flex; gap:2px; padding:4px; background:var(--bg); border:1px solid var(--input-border);
   border-bottom:0; border-radius:var(--r-sm) var(--r-sm) 0 0; flex-wrap:wrap }
 .edit-toolbar + textarea { border-radius:0 0 var(--r-sm) var(--r-sm) }
-.edit-toolbar button { width:28px; height:26px; padding:0; border:1px solid transparent; border-radius:var(--r-sm);
+.edit-toolbar button:disabled { opacity:.35; cursor:default; pointer-events:none }
+.edit-toolbar button { width:32px; height:32px; padding:0; border:1px solid transparent; border-radius:var(--r-sm);
   background:transparent; color:var(--muted); cursor:pointer; font-size:12px; font-weight:600;
   display:inline-flex; align-items:center; justify-content:center }
 .edit-toolbar button:hover { background:var(--card); border-color:var(--border); color:var(--text) }
 .edit-toolbar button svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2 }
 .edit-toolbar .sep { width:1px; background:var(--border); margin:2px 4px }
-.edit-toolbar select { height:26px; padding:0 6px; font:inherit; font-size:12px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:var(--r-sm) }
+.edit-toolbar select { height:32px; padding:0 6px; font:inherit; font-size:12px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:var(--r-sm) }
 .field .hint { font-size:11px; color:var(--muted) }
 .field .char-hint { font-weight:400; text-transform:none; color:var(--muted); font-size:10px }
-.field-row { display:flex; gap:10px } .field-row .field { flex:1 }
+.field-row { display:flex; flex-wrap:wrap; gap:10px } .field-row .field { flex:1 1 110px; min-width:0 }
+.field-row .field > select, .field-row .field > input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-width:0; width:100% }
 #tl .dep-arrow { transition:opacity .12s }
 #tl.dep-focus .dep-arrow { opacity:.12 }
 #tl.dep-focus .dep-arrow.on { opacity:1 }
@@ -619,7 +641,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
 .pick-row button.on svg { color:var(--blue) }
 .pick-row.icons button { width:30px; padding:0; justify-content:center }
 .pick-row.icons button.auto { width:auto; padding:0 10px }
-.dep-row { display:flex; gap:8px } .dep-row input { flex:1; min-width:0 } .dep-row select { flex:0 0 42% }
+.dep-row { display:flex; gap:8px } .dep-row input { flex:1 1 90px; min-width:90px } .dep-row select { flex:0 1 42%; min-width:0 }
 .dep-names { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5 }
 .dep-names:empty { display:none } .dep-names .warn { color:var(--red); font-weight:600 }
 .field-check { flex-direction:row; align-items:center; gap:8px }
@@ -1350,7 +1372,7 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
   <button data-action="delete">Delete row</button>
 </div>
 
-<div id="modal-back" role="dialog" aria-labelledby="modal-title">
+<div id="modal-back" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div id="modal">
     <div id="modal-head">
       <h2 id="modal-title">Edit item</h2>
@@ -1364,7 +1386,10 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
           <input id="f-title" type="text" required maxlength="100">
         </div>
         <div class="field">
-          <label for="f-desc">Description</label>
+          <div class="label-row">
+            <label for="f-desc">Description</label>
+            <button type="button" id="desc-expand" class="field-expand" aria-label="Expand description" title="Expand description" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
+          </div>
           <textarea id="f-desc" rows="2" placeholder="What this item covers: scope, deliverables, definition of done"></textarea>
         </div>
         <div class="field-row">
@@ -1441,14 +1466,22 @@ body[data-layout="centered"] main { padding-inline:max(32px, calc((100vw - 1600p
               <option value="p">Normal</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>
             </select>
             <span class="sep"></span>
-            <button type="button" data-md="bold" title="Bold (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg></button>
-            <button type="button" data-md="italic" title="Italic (Ctrl+I)"><svg viewBox="0 0 24 24"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg></button>
+            <button type="button" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg></button>
+            <button type="button" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic (Ctrl+I)"><svg viewBox="0 0 24 24"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg></button>
+            <button type="button" data-md="strike" title="Strikethrough" aria-label="Strikethrough"><svg viewBox="0 0 24 24"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" y1="12" x2="20" y2="12"/></svg></button>
             <span class="sep"></span>
-            <button type="button" data-md="ol" title="Numbered list"><svg viewBox="0 0 24 24"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button>
-            <button type="button" data-md="ul" title="Bullet list"><svg viewBox="0 0 24 24"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.5"/><circle cx="4" cy="12" r="1.5"/><circle cx="4" cy="18" r="1.5"/></svg></button>
-            <button type="button" id="notes-expand" class="notes-expand" title="Expand notes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
+            <button type="button" data-md="ul" title="Bullet list" aria-label="Bullet list"><svg viewBox="0 0 24 24"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.5"/><circle cx="4" cy="12" r="1.5"/><circle cx="4" cy="18" r="1.5"/></svg></button>
+            <button type="button" data-md="ol" title="Numbered list" aria-label="Numbered list"><svg viewBox="0 0 24 24"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button>
+            <button type="button" data-md="quote" title="Quote" aria-label="Quote"><svg viewBox="0 0 24 24"><path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/></svg></button>
+            <span class="sep"></span>
+            <button type="button" data-md="code" title="Inline code" aria-label="Inline code"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></button>
+            <button type="button" data-md="link" title="Link (Ctrl+K)" aria-label="Link (Ctrl+K)"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
+            <button type="button" data-md="hr" title="Horizontal line" aria-label="Horizontal line"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            <button type="button" id="notes-preview-btn" class="notes-preview-btn" aria-pressed="false" aria-label="Preview" title="Preview: show the notes formatted, with clickable links"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            <button type="button" id="notes-expand" class="notes-expand" title="Expand notes" aria-label="Expand notes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
           </div>
           <textarea id="f-notes" placeholder="Links, decisions, context"></textarea>
+          <div id="notes-preview" class="notes-preview md" tabindex="0" aria-label="Notes preview" hidden></div>
         </div>
       </section>
 
@@ -2407,7 +2440,7 @@ const LAYOUT = {
 };
 
 // ── settings (persisted) ─────────────────────────────────────────────────
-const PREVIEW_VERSION = 'v4.19.0';
+const PREVIEW_VERSION = 'v4.19.1';
 const SETTINGS_DEFAULTS = {
   theme: 'auto',
   themePack: 'corporate-blue',
@@ -5233,6 +5266,11 @@ function toast(msg, kind = 'ok', ms = 3000, action = null) {
     b.type = 'button'; b.className = 'sp-link'; b.textContent = action.label;
     b.onclick = () => { t.classList.remove('on'); action.run(); };
     t.append(' ', b);
+  }
+  { // v4.19.1: while the item form is open, the toast sits above its footer, not over Duplicate and Cancel
+    const open = document.getElementById('modal-back').classList.contains('on');
+    const foot = open && document.getElementById('modal-foot').getBoundingClientRect();
+    t.style.bottom = foot && foot.height ? Math.round(innerHeight - foot.top + 8) + 'px' : '';
   }
   t.classList.add('on');
   clearTimeout(toastTimer);
@@ -8373,7 +8411,8 @@ function openEditor(key, defaults = {}) {
   EDITOR.updates = row?.Updates || null;
   document.getElementById('f-update').value  = '';
   renderUpdateList(EDITOR.updates);
-  setNotesExpanded(false);
+  setNotesPreview(false);
+  setFieldExpanded(null, false);
   document.getElementById('f-shown').checked = row ? isRowShown(row) : true;
   { const bs = String(row?.BarStyle || '').trim().toLowerCase();
     document.getElementById('f-barstyle').value = ['flat', 'chevron', 'pill'].includes(bs) ? bs : ''; }
@@ -8389,6 +8428,8 @@ function openEditor(key, defaults = {}) {
   updateAppearanceSummary();
 
   modal.classList.add('on');
+  document.getElementById('toast').classList.remove('on');   // v4.19.1: an earlier toast never covers the form's buttons
+  autoGrow(document.getElementById('f-desc')); autoGrow(document.getElementById('f-update'));
   setTimeout(() => document.getElementById('f-title').focus(), 50);
 }
 function closeEditor() {
@@ -8480,17 +8521,67 @@ function renderUpdateList(log) {
     `<div class="md">${renderMarkdown(e.text)}</div></li>`).join('');
   list.hidden = !entries.length;
 }
-// v4.16: Expand gives Notes most of the window; it resets each time the form opens
-function setNotesExpanded(on) {
-  document.getElementById('modal').classList.toggle('notes-wide', on);
-  const b = document.getElementById('notes-expand');
-  b.setAttribute('aria-pressed', String(on));
-  b.title = on ? 'Shrink notes' : 'Expand notes';
+// v4.16: Expand gives Notes most of the window; it resets each time the form opens.
+// v4.19.1: Description expands the same way, and only one field is expanded at a time.
+const EXPANDERS = {
+  notes: { cls: 'notes-wide', btn: 'notes-expand', field: 'f-notes', name: 'notes' },
+  desc:  { cls: 'desc-wide',  btn: 'desc-expand',  field: 'f-desc',  name: 'description' },
+};
+function setFieldExpanded(which, on) {
+  const modal = document.getElementById('modal');
+  Object.entries(EXPANDERS).forEach(([k, x]) => {
+    const now = k === which && on;
+    modal.classList.toggle(x.cls, now);
+    const b = document.getElementById(x.btn);
+    b.setAttribute('aria-pressed', String(now));
+    b.title = (now ? 'Shrink ' : 'Expand ') + x.name;
+    b.setAttribute('aria-label', b.title);
+  });
+  autoGrow(document.getElementById('f-desc'));
 }
-document.getElementById('notes-expand').addEventListener('click', () => {
-  const on = !document.getElementById('modal').classList.contains('notes-wide');
-  setNotesExpanded(on);
-  if (on) document.getElementById('f-notes').focus();
+function setNotesExpanded(on) { setFieldExpanded('notes', on); }
+function expandedField() { return Object.keys(EXPANDERS).find(k => document.getElementById('modal').classList.contains(EXPANDERS[k].cls)) || null; }
+Object.entries(EXPANDERS).forEach(([k, x]) => document.getElementById(x.btn).addEventListener('click', () => {
+  const on = expandedField() !== k;
+  setFieldExpanded(k, on);
+  if (on) document.getElementById(k === 'notes' && NOTES_PREVIEW() ? 'notes-preview' : x.field).focus();
+}));
+// v4.19.1: Description (2 to 8 lines) and Updates (2 to 6 lines) grow with their text, then scroll
+const GROW_ROWS = { 'f-desc': [2, 8], 'f-update': [2, 6] };
+function autoGrow(el) {
+  if (!el || !GROW_ROWS[el.id]) return;
+  if (el.id === 'f-desc' && expandedField() === 'desc') { el.style.height = ''; return; }
+  const cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+  const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), bdr = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+  const [lo, hi] = GROW_ROWS[el.id];
+  el.style.height = 'auto';
+  const want = Math.min(Math.max(el.scrollHeight, lo * lh + pad), hi * lh + pad) + bdr;
+  el.style.height = Math.ceil(want) + 'px';
+}
+Object.keys(GROW_ROWS).forEach(id => document.getElementById(id).addEventListener('input', ev => autoGrow(ev.target)));
+// v4.19.1: Notes Preview shows the Markdown formatted, with links that open in a new tab
+const NOTES_PREVIEW = () => document.getElementById('notes-preview-btn').getAttribute('aria-pressed') === 'true';
+function setNotesPreview(on) {
+  const ta = document.getElementById('f-notes'), pv = document.getElementById('notes-preview');
+  document.getElementById('notes-preview-btn').setAttribute('aria-pressed', String(on));
+  if (on) pv.innerHTML = renderMarkdown(ta.value);
+  ta.hidden = on; pv.hidden = !on;
+  document.querySelectorAll('#notes-toolbar [data-md], #notes-style').forEach(b => { b.disabled = on; });
+}
+document.getElementById('notes-preview-btn').addEventListener('click', () => {
+  const on = !NOTES_PREVIEW();
+  setNotesPreview(on);
+  document.getElementById(on ? 'notes-preview' : 'f-notes').focus();
+});
+// v4.19.1: Tab and Shift+Tab stay inside the item form
+document.getElementById('modal').addEventListener('keydown', ev => {
+  if (ev.key !== 'Tab') return;
+  const els = [...document.getElementById('modal').querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  if (!els.length) return;
+  const first = els[0], last = els[els.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
 });
 
 // Custom Data view columns get text fields under "More fields", so the form edits everything the grid does
@@ -8789,7 +8880,10 @@ document.addEventListener('keydown', ev => {
   }
   if (ev.key === 'Escape') {
     if (PAL.open) { palClose(); return; }
-    if (document.getElementById('modal-back').classList.contains('on')) { closeEditor(); return; }
+    if (document.getElementById('modal-back').classList.contains('on')) {
+      if (expandedField()) { setFieldExpanded(null, false); return; }   // v4.19.1: Escape shrinks an expanded field first
+      closeEditor(); return;
+    }
   }
   if (!PAL.open) return;
   if (ev.key === 'ArrowDown') { ev.preventDefault(); PAL.cursor = Math.min(PAL.results.length - 1, PAL.cursor + 1); palHighlight(); }
@@ -10707,40 +10801,42 @@ document.addEventListener('keydown', ev => {
   const textarea = document.getElementById('f-notes');
   if (!toolbar || !textarea) return;
 
-  // Insert Markdown syntax at cursor or wrap selection
-  function insertMd(action) {
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selected = text.substring(start, end);
-    let insert = '', cursorOffset = 0;
-
-    switch (action) {
-      case 'bold':
-        insert = `**${selected || 'bold text'}**`;
-        cursorOffset = selected ? insert.length : 2;
-        break;
-      case 'italic':
-        insert = `*${selected || 'italic text'}*`;
-        cursorOffset = selected ? insert.length : 1;
-        break;
-      case 'ul':
-        insert = `- ${selected || 'List item'}`;
-        cursorOffset = insert.length;
-        break;
-      case 'ol':
-        insert = `1. ${selected || 'List item'}`;
-        cursorOffset = insert.length;
-        break;
-    }
-
+  // Replace [a, b) with text (undo-friendly), then select [selA, selB) relative to a
+  function put(a, b, text, selA, selB) {
     textarea.focus();
-    // Use execCommand for undo support, fall back to direct manipulation
-    if (document.execCommand) {
-      document.execCommand('insertText', false, insert);
-    } else {
-      textarea.value = text.substring(0, start) + insert + text.substring(end);
-      textarea.selectionStart = textarea.selectionEnd = start + cursorOffset;
+    textarea.setSelectionRange(a, b);
+    if (!document.execCommand || !document.execCommand('insertText', false, text))
+      textarea.value = textarea.value.slice(0, a) + text + textarea.value.slice(b);
+    textarea.setSelectionRange(a + selA, a + selB);
+  }
+  // v4.19.1: the Prompt Picker set. Wraps keep the selection (or select a placeholder);
+  // line buttons prefix every selected line; Link selects the address so a paste fills it.
+  function insertMd(action) {
+    const s = textarea.selectionStart, e = textarea.selectionEnd, v = textarea.value, sel = v.slice(s, e);
+    const wrap = (l, r, ph) => { const t = sel || ph; put(s, e, l + t + r, l.length, l.length + t.length); };
+    const lines = mk => {
+      const a = v.lastIndexOf('\n', s - 1) + 1, z = v.indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e), b = z < 0 ? v.length : z;
+      const out = v.slice(a, b).split('\n').map((ln, i) => mk(i) + ln).join('\n');
+      put(a, b, out, out.length, out.length);
+    };
+    switch (action) {
+      case 'bold':   wrap('**', '**', 'bold text'); break;
+      case 'italic': wrap('*', '*', 'italic text'); break;
+      case 'strike': wrap('~~', '~~', 'struck text'); break;
+      case 'code':   wrap('`', '`', 'code'); break;
+      case 'ul':     lines(() => '- '); break;
+      case 'ol':     lines(i => `${i + 1}. `); break;
+      case 'quote':  lines(() => '> '); break;
+      case 'hr': {
+        const pre = s && v[s - 1] !== '\n' ? '\n' : '', t = pre + '---\n';
+        put(s, e, t, t.length, t.length); break;
+      }
+      case 'link': {
+        const isUrl = /^(https?:\/\/|www\.|mailto:)\S+$/i.test(sel.trim());
+        if (isUrl) { const t = `[link text](${sel.trim()})`; put(s, e, t, 1, 10); }
+        else { const label = sel || 'link text', t = `[${label}](https://)`; sel ? put(s, e, t, label.length + 3, label.length + 11) : put(s, e, t, 1, 1 + label.length); }
+        break;
+      }
     }
   }
 
@@ -10779,6 +10875,8 @@ document.addEventListener('keydown', ev => {
     const mod = ev.ctrlKey || ev.metaKey;
     if (mod && ev.key.toLowerCase() === 'b') { ev.preventDefault(); insertMd('bold'); }
     if (mod && ev.key.toLowerCase() === 'i') { ev.preventDefault(); insertMd('italic'); }
+    // v4.19.1: Ctrl+K in Notes inserts a link; everywhere else it still opens the command palette
+    if (mod && !ev.shiftKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); insertMd('link'); }
   });
 })();
 
@@ -10793,6 +10891,10 @@ function renderMarkdown(text) {
   // Bold and italic
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  // v4.19.1: strikethrough, quotes and horizontal lines (the Notes toolbar writes all three)
+  html = html.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  html = html.replace(/^&gt; ?(.*)$/gm, '<blockquote>$1</blockquote>').replace(/<\/blockquote>\n<blockquote>/g, '<br>');
+  html = html.replace(/^-{3,}$/gm, '<hr>');
   // Inline code
   html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
   // Links [text](url). v4.13: only web and mail addresses become links; a leftover placeholder shows as plain text
@@ -10812,7 +10914,7 @@ function renderMarkdown(text) {
   // Single newlines to <br> inside paragraphs
   html = html.replace(/\n/g, '<br>');
   // Wrap in paragraph if not starting with block element
-  if (!html.match(/^<(h[1-3]|ul|ol|p)/)) html = '<p>' + html + '</p>';
+  if (!html.match(/^<(h[1-3]|ul|ol|p|blockquote|hr)/)) html = '<p>' + html + '</p>';
   // Clean up empty paragraphs
   html = html.replace(/<p><\/p>/g, '');
   return html;
