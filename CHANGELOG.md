@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [4.19.2] - 2026-11-25
+## [4.19.2] - 2026-11-30
 
 Fixes from the first work test of the one-workbook build.
 
