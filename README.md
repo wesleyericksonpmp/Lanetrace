@@ -8,7 +8,7 @@ Lanetrace turns a spreadsheet into a swimlane timeline for a project, program or
 
 **Version 4.19.2.** [Download lanetrace.html](public/lanetrace.html), open it, and the sample plan loads. See the [changelog](CHANGELOG.md) for what's new.
 
-![The Lanetrace timeline for the Community Hospital EHR Go-Live sample: five swimlanes, a holiday change freeze band, phases, tasks and milestones across fourteen months](assets/screenshots/timeline.png)
+![The Lanetrace timeline for the Community Hospital EHR Go-Live sample: five swimlanes, a holiday change freeze band, phases, tasks and milestones across fourteen months, with Open plan in the header](assets/screenshots/timeline-4192.png)
 
 The sample is a typical EHR rollout for a fictional community hospital, over 14 months: governance, workflow validation, build, interfaces, data conversion, application and integrated testing, super-user and end-user training, a go/no-go decision, go-live and stabilization.
 
@@ -30,23 +30,23 @@ Drop in a spreadsheet and get a roadmap you can put in front of executives:
 
 **Dark mode and hover details.** Hover an item to see its dates, owner, health and description. Turn on dependency arrows to see which items wait on others.
 
-![The timeline in dark mode with the tooltip for Integrated testing, round 1](assets/screenshots/app-dark.png)
+![The timeline in dark mode with the tooltip for Integrated testing, round 1](assets/screenshots/app-dark-4192.png)
 
 **The Data view, by swimlane.** Edit inline like a spreadsheet. By swimlane groups rows under each swimlane and sub-swimlane, and you can drag a row to another group. Click a column header to hide or move that column, or drag its edge to resize it.
 
-![The Data view grouped by swimlane, with the column menu open on Owner](assets/screenshots/data-view.png)
+![The Data view grouped by swimlane, with the column menu open on Owner](assets/screenshots/data-view-4192.png)
 
 **Show or hide columns.** Check the columns you want and use the arrows to set their order. The layout stays after a reload.
 
-![The Show or hide columns checklist with Description and Notes unchecked](assets/screenshots/show-hide-columns.png)
+![The Show or hide columns checklist with Description and Notes unchecked](assets/screenshots/show-hide-columns-4192.png)
 
 **Match the columns.** A file whose headers don't match the template opens this dialog. Pick the column for each field, check the preview, and Lanetrace remembers the choice for files with the same columns. Planner and Smartsheet exports map on their own.
 
-![The Match the columns dialog for a CSV with Task Name, Bucket Name, Start date and Due date columns](assets/screenshots/match-columns.png)
+![The Match the columns dialog for a CSV with Task Name, Bucket Name, Start date and Due date columns](assets/screenshots/match-columns-4192.png)
 
 **A clear place to start.** With no items, the chart becomes a drop target with three ways in. When filters, hidden swimlanes or the Shown column hide everything, it says which and offers the fix.
 
-![The empty timeline: a dashed drop area with Load a file, Add item and Load the sample](assets/screenshots/empty-state.png)
+![The empty timeline: a dashed drop area with Load a file, Add item and Load the sample](assets/screenshots/empty-state-4192.png)
 
 ## Why It Exists
 
@@ -106,7 +106,7 @@ In Edge or Chrome, a workbook you open or drop stays linked: it is the plan, and
 
 **The item form.** Title, description, type, owner and swimlane first, then schedule, dependencies, Markdown notes, a running Updates log and appearance options. Each update is saved with its date and time, newest first. Description grows with its text, and Description and Notes each have an Expand button. The Notes toolbar covers bold, italic, strikethrough, lists, quotes, code, links (Ctrl+K) and a horizontal line, and Preview shows the notes formatted with clickable links.
 
-![The item form open on Inpatient build, marked At Risk, with one update](assets/screenshots/item-form.png)
+![The item form open on Inpatient build, marked At Risk, with one update](assets/screenshots/item-form-4192.png)
 
 ### Imports
 - **Lanetrace template**: the Excel file from Settings, or one Lanetrace exported
@@ -127,7 +127,7 @@ In Edge or Chrome, a workbook you open or drop stays linked: it is the plan, and
 
 Pick an audience and a look-ahead window, then copy a prompt for your approved AI assistant and the timeline image for your email.
 
-![The Status update dialog with a steering committee prompt for Community Hospital EHR Go-Live](assets/screenshots/status-update.png)
+![The Status update dialog with a steering committee prompt for Community Hospital EHR Go-Live](assets/screenshots/status-update-4192.png)
 
 ### Exports
 - **SVG**: Vector format, editable in Illustrator/Figma
