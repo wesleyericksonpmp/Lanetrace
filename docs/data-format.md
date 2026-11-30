@@ -31,7 +31,7 @@ Microsoft Project exports are not tested.
 
 | Column | Internal Name | Type | Description |
 |--------|---------------|------|-------------|
-| Row ID | RowID | Integer/Text | Unique identifier for each row. Used for overlay edits. |
+| Row ID | RowID | Integer/Text | Unique identifier for each row. Lanetrace matches its edits to rows by Row ID (4.18). Blank or repeated IDs get the next free number when Lanetrace saves the workbook |
 | Swimlane | Swimlane | Text | Top-level grouping (e.g., "Engineering", "Product") |
 | Milestone/Task Title | Title | Text | Item label displayed on the timeline. The header must read exactly "Milestone/Task Title". |
 | End date | EndDate | Date | Required for all items |
@@ -105,7 +105,17 @@ The Notes field supports basic Markdown:
 2. Second item
 
 `inline code`
+
+~~strikethrough~~
+
+> A quote
+
+[Link text](https://example.com)
+
+---
 ```
+
+The Notes toolbar in the item form writes all of these. Ctrl+K in Notes adds a link. The Preview button (eye icon) shows the notes formatted, with links you can click. Notes are stored as plain Markdown text, so Excel and Copilot edits keep working.
 
 ## Character Limits
 
@@ -122,14 +132,50 @@ The Notes field supports basic Markdown:
 
 ## Row ID Best Practices
 
-The RowID column is critical for the overlay edit system:
+Lanetrace matches rows by Row ID (4.18). Renaming an item, moving it to another swimlane or editing its dates in Excel keeps its place and any edits Lanetrace has not saved yet.
 
 - Use stable, unique identifiers
-- Don't change RowIDs after initial load
+- Don't change Row IDs once a plan is in use
 - Recommended: sequential integers (1, 2, 3, ...)
 - Alternative: meaningful codes (PROD-001, ENG-002)
 
-If you re-import a file with changed RowIDs, existing overlay edits may be orphaned.
+When Lanetrace saves into a workbook:
+
+- A row with no Row ID gets the next free number
+- A repeated Row ID: the first row keeps it, the others get new numbers, and a message names them. Depends On values that point at a repeated ID are flagged before the save
+- A workbook with no Row ID column: Lanetrace asks, then adds the column after the last column, so no formula or range in the sheet shifts
+
+Rows with no Row ID are matched by title and swimlane until they get one. Edits saved by Lanetrace 4.17 or earlier (browser storage, `program-timeline.state.json`) were keyed that way and move to Row ID keys on load.
+
+## Saving Into Your Workbook (4.18)
+
+In Edge and Chrome, a workbook opened with Open plan, or dropped on the page, is the plan. Lanetrace writes edits back into it:
+
+- Only the cells on the **TimelineExcel** sheet change, in the same rows and columns. Each cell keeps its formatting. Text is written as inline text, so `sharedStrings.xml` stays as it is
+- Other sheets, styles, column widths, filters, comments and images are copied unchanged
+- **Formulas:** a cell that holds a formula is never written. Lanetrace reads its last calculated value, and an edit to it is refused ("is a formula in Excel"). Deleting or moving rows is refused when the plan rows hold formulas, merged cells, links or comments, since row numbers would change; edits and new rows at the end still save
+- **Other columns:** headers that aren't Lanetrace columns load as Data view columns, so their values survive a save
+- New rows go under the last plan row with the last row's formatting
+- An Excel table (ListObject) on the sheet grows with new rows; Lanetrace can't add a new column to a table
+
+### The Lanetrace sheet
+
+Settings that belong to the plan save inside the workbook on a sheet named **Lanetrace**, set to very hidden: Excel's Unhide menu doesn't list it. Excel desktop and Excel for the web keep it when they save. Lanetrace finds it by name, so it doesn't matter that Excel renames the sheet's part or moves its text into shared strings.
+
+| Cell | Holds |
+|---|---|
+| A1 | `lanetrace-workbook` (marker) |
+| B1 | Format version (`1`). A workbook with a higher number opens read-only |
+| A2 | Lanetrace version that last saved |
+| A3 | Saved at (ISO time) |
+| A5 down | Settings JSON, in chunks of 30,000 characters |
+| D5 down, E5 down | Row ID and a hash of that row's values when Lanetrace last saved. Used to spot rows changed in Excel |
+
+Saved here: title, subtitle, theme pack, density and layout, label and milestone settings, Today, holidays and blackouts, legend and grid options, and swimlane colors, order, hidden and collapsed swimlanes. Not saved here: the Data view's column order, widths and hidden columns, light or dark mode, and edits (those go into the rows).
+
+A copy of the same settings is in a custom XML part (`customXml/itemN.xml`, namespace `urn:lanetrace:settings:1`) as a backup, and the title also goes into the workbook's properties, so File Explorer and SharePoint show it.
+
+Don't edit the Lanetrace sheet. If its JSON can't be read, Lanetrace uses the backup part, then this browser's settings, and says so.
 
 ## Example Data
 

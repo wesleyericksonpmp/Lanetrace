@@ -14,7 +14,7 @@ A new user should be able to export a timeline and present it immediately. No de
 No accounts, no cloud, no dependencies. The tool works offline and stores nothing externally.
 
 ### Looks Like a Tool, Not a Product Demo
-Sharp edges, flat surfaces, one confident accent, monospace where precision matters. Avoid the generic SaaS look (blue gradients, heavy rounded corners, soft floating shadows); that look belongs to the tools Lanetrace is the alternative to.
+Crisp edges (4 to 12 px radius), neutral surfaces, one confident accent, monospace where precision matters. Shadows only mark elevation (menus, dialogs). Still no gradients, glow or heavy rounding. Since 2026-11-19 the app chrome follows the "Refined tool" direction in [DESIGN.md](../DESIGN.md), which holds the tokens.
 
 ## Visual Identity
 

@@ -7,6 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.19.2] - 2026-11-30
+
+Fixes from the first work test of the one-workbook build.
+
+### Fixed
+- **Each copy of lanetrace.html keeps its own plan.** Opened as files, every copy shares one browser storage, so a copy in a second folder reopened the first folder's workbook. With the same file name in both folders, the header said Live while showing the other folder's file, and changes made in Excel or by Copilot seemed to vanish. The remembered workbook, settings and unsaved edits are now kept per copy. On its first visit, a copy takes over the settings saved by 4.19.1 and earlier, once
+
+### Changed
+- **Open plan is always at the top of the page.** With no plan open, the header shows Open plan. With a plan open, click its file name for Save to this workbook, Open another plan, Download a copy and Close plan
+- The sync folder moved into a closed **Older: sync folder** section in Settings > Data & sync. It opens when a folder is linked, offers Close plan to use it while a workbook is open, and no longer says to link the folder beside the HTML
+
+## [4.19.1] - 2026-11-25
+
+Finishes the item form polish, after an accessibility review (WCAG 2.1 AA) and a design review.
+
+### Added
+- **Description grows with its text**, from 2 lines up to about 8, then scrolls. Updates grows from 2 to 6 lines. Before, Description showed two lines and cut the third in half
+- **Expand description**, the same button Notes has, at the right of the Description label. Only one field is expanded at a time, and Escape shrinks it before it closes the form
+- **A fuller Notes toolbar**, matching Prompt Picker: strikethrough, quote, inline code, link and horizontal line join text style, bold, italic and the lists. Bullet, numbered and quote now apply to every selected line
+- **Links in Notes.** The link button and Ctrl+K in Notes wrap the selection as a Markdown link and select the address, so a paste fills it in. Ctrl+K anywhere else still opens the command palette. This brings back the link button removed in 4.13.0
+- **Notes Preview** (eye icon). It shows the notes formatted, with links that open in a new tab, so links in notes can be clicked at last. Notes stay plain Markdown in the workbook
+- Tooltips and Preview draw `~~strikethrough~~`, `> quotes` and `---` lines
+
+### Fixed
+- Tab and Shift+Tab stay inside the item form, and the form is announced as modal to screen readers
+- Form field borders reach 3:1 contrast in every pack, light and dark (new `--input-border` token). They were 1.27:1
+- Toolbar and expand buttons are 32x32 and have accessible names
+- The Depends on box no longer shrinks to 26px wide
+- The Health dropdown no longer sticks out past the form edge, and the Schedule row wraps to two rows on a phone
+- A toast no longer covers Duplicate and Cancel: an earlier toast closes when the form opens, and a toast shown while the form is open sits above its buttons
+
+## [4.19.0] - 2026-11-19
+
+The "Refined tool" restyle, stacked on the one-workbook release.
+
+### Changed
+- New look for the app chrome ("Refined tool", see DESIGN.md). The design tokens (type scale, spacing, radius, shadows, derived surface colors) live in one `:root` block with a dark set. The header is sticky and translucent. Buttons, inputs and selects are 32px with 6px corners and a focus ring. View switches are segmented controls. Cards, menus and dialogs have rounded corners and soft elevation. The data grid has 40px rows and a tinted header. Field labels are sentence case.
+- The Corporate pack uses zinc neutrals and a charcoal date scale in the app. Exports keep the previous Corporate colors (new `exportLight` pack field), so PNG, SVG and PowerPoint output is unchanged.
+- Every theme pack picks up the new look. The new surface tokens are mixed from each pack's own colors.
+- The 4.18 additions (plan workbook header state, conflict dialog, live-sync bars) use the same tokens.
+
+## [4.18.1] - 2026-11-18
+
+Live sync with Excel (docs/single-workbook-spec.md, 6 and 16.3).
+
+### Added
+- Saves made in Excel show in Lanetrace within a couple of seconds, without loading the file again. A message says how many rows changed. Lanetrace watches the workbook (Edge and Chrome 133 or later) and keeps watching after Excel replaces the file on save. Other browsers check every 5 seconds and when you come back to the tab
+- When Excel and Lanetrace changed different cells, both changes keep. When both changed the same cell, or one side deleted a row the other changed, one dialog lists each one with Excel's value and Lanetrace's. Pick per item, Keep Excel's or Keep all mine. Nothing saves until you choose
+- Edits left unsaved from your last visit are checked against changes made in Excel since, using the row fingerprints Lanetrace saves in the workbook, and clashes go to the same dialog
+
+### Fixed
+- After a merge that took Excel's value for every pending edit, the header no longer stays on Waiting for Excel
+
+## [4.18.0] - 2026-11-18
+
+One workbook (docs/single-workbook-spec.md, 16.2). A folder needs only the plan's workbook, and that is the only file anyone edits: you in Excel, Copilot, or Lanetrace.
+
+### Added
+- **Open plan** in Settings > Data & sync, or drop a workbook on the page, in Edge or Chrome. The workbook stays linked and reopens on the next visit. The header shows its name and state: Live, Not saved yet, Waiting for Excel, Read-only or Reconnect
+- Edits save back into the workbook about a second after you stop. The first save is a click on **Save to this workbook**, which shows the browser's own permission prompt. Ctrl+S saves now
+- Only the plan's cells change. Formatting, other sheets, formulas, column widths and shared strings stay byte for byte. New rows take the last row's formatting. Before writing, Lanetrace reads the new file back and stops if anything differs from what it shows
+- The timeline's look saves inside the workbook, on a very hidden sheet named Lanetrace, with a custom XML copy as a backup: title, subtitle, theme pack, density, layout, label and milestone settings, Today, blackouts and swimlane colors, order and visibility. Opening the workbook anywhere gives the same timeline. The title also goes into the file's properties. The Data view's column layout and light or dark mode stay per browser
+- While Excel or OneDrive holds the workbook, edits wait in Lanetrace and save once it is free (retried every 10 seconds, on focus and on the next change)
+- A cell that is a formula in Excel can't be edited in Lanetrace, and a delete or move that would renumber rows holding formulas, merged cells, links or comments is refused with a reason. **Download a copy** saves the workbook as a download instead
+- A workbook saved by a newer Lanetrace opens read-only
+- Other columns in the plan sheet load as Data view columns, so their values survive a save
+- **Save as one workbook** for a plan from a sync folder, a CSV, Planner or Smartsheet. A linked sync folder with `program-timeline.state.json` and `program-timeline.data.xlsx` offers it in a bar. The folder files stay where they are, and Lanetrace stops writing to them
+- Without file access (Firefox, Safari, a work policy that blocks it), Save as one workbook downloads the workbook under the same name
+- The user guide (press ?) has an Open and save a plan section
+
+### Changed
+- Rows are matched by Row ID, as the data format always said. Renaming an item in Excel keeps its edits and place. Edits saved under the old title-and-swimlane keys move over on load. Rows without a Row ID still match by title and swimlane
+- On save, blank Row IDs get the next free number and repeated ones are renumbered (the first keeps it), with a message naming them. A workbook with no Row ID column asks first, then gets one after the last column
+- Depends On pointing at a Row ID that more than one row uses is flagged
+- The sync folder pauses while a plan workbook is open. Close plan brings it back
+- Settings > Data & sync starts with the Plan workbook section, and Load file opens the same picker as Open plan
+
 ## [4.17.4] - 2026-11-06
 
 From the first test at work (Edge, OneDrive and a SharePoint site, 2026-11-06).
